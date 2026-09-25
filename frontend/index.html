@@ -18,8 +18,7 @@
   <link rel="apple-touch-icon" href="assets/logo.png">
   <link rel="shortcut icon" href="favicon.png">
 
-  <!-- Bootstrap 5 CSS (Local + CDN Redundancy) -->
-  <link rel="stylesheet" href="bootstrap.min.css">
+  <!-- Bootstrap 5 CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
 
   <!-- Lucide Pure SVG Vector Icons Engine (Local + CDN Redundancy, Zero Font Dependencies, Zero Missing-Glyph Tofu Boxes) -->
@@ -107,9 +106,6 @@
           </button>
           <button class="btn btn-accent pulse-glow" id="getConnectionNavBtn" data-bs-toggle="modal" data-bs-target="#registerModal">
             <i data-lucide="zap" class="me-1"></i> Get Connection
-          </button>
-          <button class="btn btn-outline-info" id="btnTrackPaymentNav" data-bs-toggle="modal" data-bs-target="#paymentStatusModal" title="Check payment verification status">
-            <i data-lucide="receipt" class="me-1"></i> Track Payment
           </button>
           <button class="btn btn-outline-primary" id="adminLoginBtn">
             <i data-lucide="shield-check" class="me-1"></i> Admin Portal
@@ -538,33 +534,20 @@
         </div>
 
         <div class="row g-4 text-start">
-          <div class="col-lg-3 col-md-6">
+          <div class="col-md-4">
             <div class="glass-card control-card">
               <div>
                 <div class="bento-icon"><i data-lucide="qr-code"></i></div>
                 <h5 class="fw-bold mb-2">Pay Semester Bill</h5>
-                <p class="small">Scan UPI QR code or pay with UPI apps directly to get activated instantly.</p>
+                <p class="small">Scan UPI QR code and submit your ₹180 (Normal) / ₹350 (Gaming) payment receipt directly online.</p>
               </div>
               <button class="btn btn-outline-primary btn-sm mt-3 w-100" data-bs-toggle="modal" data-bs-target="#registerModal">
-                <i data-lucide="qr-code" class="me-1"></i> Pay Now (₹180)
+                <i data-lucide="qr-code" class="me-1"></i> Pay Now
               </button>
             </div>
           </div>
 
-          <div class="col-lg-3 col-md-6">
-            <div class="glass-card control-card">
-              <div>
-                <div class="bento-icon"><i data-lucide="receipt"></i></div>
-                <h5 class="fw-bold mb-2">Track Payment Status</h5>
-                <p class="small">Check manual screenshot verification status or re-upload payment proof.</p>
-              </div>
-              <button class="btn btn-outline-info btn-sm mt-3 w-100" data-bs-toggle="modal" data-bs-target="#paymentStatusModal">
-                <i data-lucide="receipt" class="me-1"></i> Check Status
-              </button>
-            </div>
-          </div>
-
-          <div class="col-lg-3 col-md-6">
+          <div class="col-md-4">
             <div class="glass-card control-card">
               <div>
                 <div class="bento-icon"><i data-lucide="cpu"></i></div>
@@ -577,7 +560,7 @@
             </div>
           </div>
 
-          <div class="col-lg-3 col-md-6">
+          <div class="col-md-4">
             <div class="glass-card control-card">
               <div>
                 <div class="bento-icon"><i data-lucide="headphones"></i></div>
@@ -846,31 +829,6 @@
         </div>
       </div>
 
-      <!-- DASHBOARD NAVIGATION TABS -->
-      <ul class="nav nav-pills custom-admin-tabs mb-4 gap-2 text-start" id="adminDashboardTabs">
-        <li class="nav-item">
-          <button class="nav-link active" id="tabBtnStudents" type="button">
-            <i data-lucide="users" class="me-1"></i> Student Records
-          </button>
-        </li>
-        <li class="nav-item">
-          <button class="nav-link position-relative" id="tabBtnPayments" type="button">
-            <i data-lucide="shield-check" class="me-1"></i> Payment Verifications
-            <span class="badge bg-danger rounded-pill ms-1" id="pendingVerificationBadge">0</span>
-          </button>
-        </li>
-        <li class="nav-item">
-          <button class="nav-link" id="tabBtnBroadcast" type="button">
-            <i data-lucide="send" class="me-1"></i> Broadcast
-          </button>
-        </li>
-        <li class="nav-item">
-          <button class="nav-link" id="tabBtnMacs" type="button">
-            <i data-lucide="cpu" class="me-1"></i> MAC Manager
-          </button>
-        </li>
-      </ul>
-
       <!-- Stats Cards (Total, Pending, Accepted, Rejected) -->
       <div class="row g-4 mb-5 text-start">
         <div class="col-sm-6 col-lg-3">
@@ -915,169 +873,111 @@
         </div>
       </div>
 
-      <!-- SECTION 1: STUDENT RECORDS -->
-      <div id="adminStudentsSection">
-        <!-- Recent Activity Log -->
-        <div class="row g-4 mb-5 text-start">
-          <div class="col-12">
-            <div class="glass-card p-4">
-              <h5 class="mb-4 text-primary"><i data-lucide="clock" class="me-2"></i>Recent Signups</h5>
-              <div id="recentActivityList" class="list-group list-group-flush" style="max-height: 250px; overflow-y: auto;">
-                <div class="text-center text-muted py-3">No recent signups</div>
-              </div>
+      <!-- Recent Activity Log -->
+      <div class="row g-4 mb-5 text-start">
+        <div class="col-12">
+          <div class="glass-card p-4">
+            <h5 class="mb-4 text-primary"><i data-lucide="clock" class="me-2"></i>Recent Signups</h5>
+            <div id="recentActivityList" class="list-group list-group-flush" style="max-height: 250px; overflow-y: auto;">
+              <div class="text-center text-muted py-3">No recent signups</div>
             </div>
-          </div>
-        </div>
-
-        <!-- Search & Filters Toolbar -->
-        <div class="glass-card p-4 mb-4 text-start">
-          <div class="row g-3 align-items-end">
-            <div class="col-md-3">
-              <label class="form-label small text-muted">Search Records</label>
-              <input type="text" class="form-control" id="searchBar" placeholder="Search by name, room, MAC, payment ID...">
-            </div>
-            <div class="col-sm-6 col-md-2">
-              <label class="form-label small text-muted">Sort By</label>
-              <select class="form-select" id="sortFilter">
-                <option value="newest">Newest First</option>
-                <option value="oldest">Oldest First</option>
-                <option value="name_asc">Name (A-Z)</option>
-                <option value="name_desc">Name (Z-A)</option>
-                <option value="room_asc">Room (Asc)</option>
-                <option value="room_desc">Room (Desc)</option>
-              </select>
-            </div>
-            <div class="col-sm-6 col-md-2">
-              <label class="form-label small text-muted">Filter Status</label>
-              <select class="form-select" id="filterStatus">
-                <option value="All">All Statuses</option>
-                <option value="Pending">Pending</option>
-                <option value="Accepted">Accepted</option>
-                <option value="Rejected">Rejected</option>
-              </select>
-            </div>
-            <div class="col-sm-6 col-md-2">
-              <label class="form-label small text-muted">Payment Status</label>
-              <select class="form-select" id="filterPaymentStatus">
-                <option value="All">All Payments</option>
-                <option value="PENDING_VERIFICATION">Pending Verification</option>
-                <option value="APPROVED">Approved</option>
-                <option value="Paid">Paid</option>
-                <option value="Unpaid">Unpaid</option>
-                <option value="Partially Paid">Partially Paid</option>
-                <option value="REJECTED">Rejected</option>
-              </select>
-            </div>
-            <div class="col-sm-6 col-md-2">
-              <label class="form-label small text-muted">Payment Method</label>
-              <select class="form-select" id="filterPaymentMethod">
-                <option value="All">All Methods</option>
-                <option value="O">Online (O)</option>
-                <option value="C">Cash (C)</option>
-              </select>
-            </div>
-            <div class="col-md-1 d-grid">
-              <button class="btn btn-outline-primary" id="btnClearFilters" title="Clear Filters">
-                <i data-lucide="rotate-ccw"></i>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Results Count Bar -->
-        <div class="d-flex justify-content-between align-items-center mb-3">
-          <h5 class="mb-0 text-secondary fw-semibold"><i data-lucide="users" class="me-2"></i>Student Records</h5>
-          <span class="badge bg-secondary-subtle text-secondary" id="filterResultsCount">0 results found</span>
-        </div>
-
-        <!-- Student Management Data Table -->
-        <div class="admin-table-card glass-card mb-5 text-start">
-          <div class="table-responsive">
-            <table class="table table-custom-premium align-middle">
-              <thead>
-                <tr>
-                  <th>Hostel</th>
-                  <th>Student Name</th>
-                  <th>Contact Info</th>
-                  <th>Room Details</th>
-                  <th>Pay Method</th>
-                  <th>MAC Address</th>
-                  <th>Status</th>
-                  <th class="text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="studentTableBody">
-                <tr>
-                  <td colspan="8" class="text-center text-muted py-5">
-                    <i data-lucide="folder-open" class="display-6 mb-3 d-block"></i>
-                    No student registrations found.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
           </div>
         </div>
       </div>
 
-      <!-- SECTION 2: PAYMENT VERIFICATION PORTAL -->
-      <div id="adminPaymentVerificationSection" class="d-none">
-        <div class="glass-card p-4 mb-5 text-start">
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-            <div>
-              <div class="d-flex align-items-center gap-2">
-                <h4 class="mb-0 text-primary fw-bold"><i data-lucide="shield-check" class="me-2"></i>UPI Payment Verification Portal</h4>
-                <span class="badge bg-danger rounded-pill" id="verificationQueueBadge">0 Pending</span>
-              </div>
-              <p class="text-muted small mb-0 mt-1">Review student UPI payment screenshots against bank/UPI statements and manually approve or reject.</p>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-              <select id="filterVerificationStatus" class="form-select form-select-sm" style="min-width: 190px;">
-                <option value="All">All Verification Statuses</option>
-                <option value="PENDING_VERIFICATION" selected>Pending Verification Only</option>
-                <option value="APPROVED">Approved / Paid</option>
-                <option value="REJECTED">Rejected</option>
-              </select>
-              <button class="btn btn-sm btn-outline-primary" id="btnRefreshVerifications" title="Refresh Verification List">
-                <i data-lucide="rotate-ccw"></i>
-              </button>
-            </div>
+      <!-- Search & Filters Toolbar -->
+      <div class="glass-card p-4 mb-4 text-start">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label small text-muted">Search Records</label>
+            <input type="text" class="form-control" id="searchBar" placeholder="Search by name, room, MAC...">
           </div>
-
-          <div class="table-responsive">
-            <table class="table table-custom-premium align-middle">
-              <thead>
-                <tr>
-                  <th>Payment ID</th>
-                  <th>Student Name &amp; Contact</th>
-                  <th>Hostel &amp; Room</th>
-                  <th>Amount</th>
-                  <th>Submitted At</th>
-                  <th>Screenshot Proof</th>
-                  <th>Status</th>
-                  <th class="text-center">Verification Action</th>
-                </tr>
-              </thead>
-              <tbody id="paymentVerificationTableBody">
-                <tr>
-                  <td colspan="8" class="text-center text-muted py-5">
-                    <i data-lucide="folder-open" class="display-6 mb-3 d-block"></i>
-                    No payment verifications in queue.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <div class="col-sm-6 col-md-2">
+            <label class="form-label small text-muted">Sort By</label>
+            <select class="form-select" id="sortFilter">
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+              <option value="name_asc">Name (A-Z)</option>
+              <option value="name_desc">Name (Z-A)</option>
+              <option value="room_asc">Room (Asc)</option>
+              <option value="room_desc">Room (Desc)</option>
+            </select>
+          </div>
+          <div class="col-sm-6 col-md-2">
+            <label class="form-label small text-muted">Filter Status</label>
+            <select class="form-select" id="filterStatus">
+              <option value="All">All Statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="Accepted">Accepted</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+          <div class="col-sm-6 col-md-2">
+            <label class="form-label small text-muted">Payment Status</label>
+            <select class="form-select" id="filterPaymentStatus">
+              <option value="All">All Payments</option>
+              <option value="Paid">Paid</option>
+              <option value="Unpaid">Unpaid</option>
+              <option value="Partially Paid">Partially Paid</option>
+            </select>
+          </div>
+          <div class="col-sm-6 col-md-2">
+            <label class="form-label small text-muted">Payment Method</label>
+            <select class="form-select" id="filterPaymentMethod">
+              <option value="All">All Methods</option>
+              <option value="O">Online (O)</option>
+              <option value="C">Cash (C)</option>
+            </select>
+          </div>
+          <div class="col-md-1 d-grid">
+            <button class="btn btn-outline-primary" id="btnClearFilters" title="Clear Filters">
+              <i data-lucide="rotate-ccw"></i>
+            </button>
           </div>
         </div>
       </div>
 
-      <!-- SECTION 3: BROADCAST PORTAL -->
-      <div id="adminBroadcastSection">
-        <div class="glass-card p-4 mb-5 text-start">
-          <h4 class="mb-3 text-primary"><i data-lucide="send" class="me-2"></i>Broadcast Portal</h4>
-          <p class="text-muted small mb-4">Send email updates to registered students or targeted sub-groups.</p>
-          
-          <div class="alert alert-danger d-none" id="broadcastAlert" role="alert"></div>
-          <div class="alert alert-success d-none" id="broadcastSuccessAlert" role="alert"></div>
+      <!-- Results Count Bar -->
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0 text-secondary fw-semibold"><i data-lucide="users" class="me-2"></i>Student Records</h5>
+        <span class="badge bg-secondary-subtle text-secondary" id="filterResultsCount">0 results found</span>
+      </div>
+
+      <!-- Student Management Data Table -->
+      <div class="admin-table-card glass-card mb-5 text-start">
+        <div class="table-responsive">
+          <table class="table table-custom-premium align-middle">
+            <thead>
+              <tr>
+                <th>Hostel</th>
+                <th>Student Name</th>
+                <th>Contact Info</th>
+                <th>Room Details</th>
+                <th>Pay Method</th>
+                <th>MAC Address</th>
+                <th>Status</th>
+                <th class="text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="studentTableBody">
+              <tr>
+                <td colspan="8" class="text-center text-muted py-5">
+                  <i data-lucide="folder-open" class="display-6 mb-3 d-block"></i>
+                  No student registrations found.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Broadcast Email Portal Card -->
+      <div class="glass-card p-4 mb-5 text-start">
+        <h4 class="mb-3 text-primary"><i data-lucide="send" class="me-2"></i>Broadcast Portal</h4>
+        <p class="text-muted small mb-4">Send email updates to registered students or targeted sub-groups.</p>
+        
+        <div class="alert alert-danger d-none" id="broadcastAlert" role="alert"></div>
+        <div class="alert alert-success d-none" id="broadcastSuccessAlert" role="alert"></div>
         
         <form id="broadcastForm" novalidate>
           <div class="row g-3">
@@ -1106,38 +1006,36 @@
               <button type="submit" class="btn btn-accent" id="btnBroadcastSubmit">
                 <i data-lucide="megaphone" class="me-2"></i> Send Broadcast Email
               </button>
+            </div>
           </div>
         </form>
-        </div>
       </div>
 
-      <!-- SECTION 4: MAC MANAGERS -->
-      <div id="adminMacsSection">
-        <div class="row g-4 mb-5 text-start">
-          <div class="col-md-6">
-            <div class="glass-card p-4 h-100">
-              <div class="d-flex justify-content-between align-items-center mb-3">
-                <h4 class="mb-0 text-primary"><i data-lucide="server" class="me-2"></i>Necessary MACs</h4>
-                <button class="btn btn-sm btn-outline-primary" id="btnCopyAllNecessary">
-                  <i data-lucide="copy" class="me-1"></i> Copy
-                </button>
-              </div>
-              <textarea class="form-control mb-3" id="necessaryMacList" rows="6" placeholder="One MAC per line..."></textarea>
-              <button class="btn btn-primary btn-sm" id="btnSaveNecessary">Save MACs</button>
+      <!-- MAC Address Managers -->
+      <div class="row g-4 mb-5 text-start">
+        <div class="col-md-6">
+          <div class="glass-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h4 class="mb-0 text-primary"><i data-lucide="server" class="me-2"></i>Necessary MACs</h4>
+              <button class="btn btn-sm btn-outline-primary" id="btnCopyAllNecessary">
+                <i data-lucide="copy" class="me-1"></i> Copy
+              </button>
             </div>
+            <textarea class="form-control mb-3" id="necessaryMacList" rows="6" placeholder="One MAC per line..."></textarea>
+            <button class="btn btn-primary btn-sm" id="btnSaveNecessary">Save MACs</button>
           </div>
+        </div>
 
-          <div class="col-md-6">
-            <div class="glass-card p-4 h-100">
-              <div class="d-flex justify-content-between align-items-center mb-3">
-                <h4 class="mb-0 text-primary"><i data-lucide="users" class="me-2"></i>Guest MACs</h4>
-                <button class="btn btn-sm btn-outline-primary" id="btnCopyAllGuest">
-                  <i data-lucide="copy" class="me-1"></i> Copy
-                </button>
-              </div>
-              <textarea class="form-control mb-3" id="guestMacList" rows="6" placeholder="One MAC per line..."></textarea>
-              <button class="btn btn-primary btn-sm" id="btnSaveGuest">Save MACs</button>
+        <div class="col-md-6">
+          <div class="glass-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h4 class="mb-0 text-primary"><i data-lucide="users" class="me-2"></i>Guest MACs</h4>
+              <button class="btn btn-sm btn-outline-primary" id="btnCopyAllGuest">
+                <i data-lucide="copy" class="me-1"></i> Copy
+              </button>
             </div>
+            <textarea class="form-control mb-3" id="guestMacList" rows="6" placeholder="One MAC per line..."></textarea>
+            <button class="btn btn-primary btn-sm" id="btnSaveGuest">Save MACs</button>
           </div>
         </div>
       </div>
@@ -1315,199 +1213,10 @@
 
             <div class="d-grid">
               <button type="submit" class="btn btn-accent btn-lg" id="btnRegisterSubmit">
-                <i data-lucide="shield-check" class="me-2"></i>Pay Now ₹180
+                Register Connection
               </button>
             </div>
           </form>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 1B. UPI PAYMENT & VERIFICATION MODAL -->
-  <div class="modal fade" id="upiPaymentModal" tabindex="-1" aria-labelledby="upiPaymentModalLabel" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content glass-card text-start">
-        <div class="modal-header border-0 pb-0">
-          <div class="d-flex align-items-center gap-2">
-            <div class="bento-icon m-0" style="width: 40px; height: 40px;"><i data-lucide="indian-rupee"></i></div>
-            <div>
-              <h5 class="modal-title fs-5 fw-bold mb-0" id="upiPaymentModalLabel">PrimeNet UPI Payment</h5>
-              <span class="text-muted small">Fixed Registration Fee &amp; Manual Verification</span>
-            </div>
-          </div>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" id="btnCloseUpiModal"></button>
-        </div>
-
-        <div class="modal-body py-3">
-          <div class="alert alert-danger d-none" id="upiPaymentAlert" role="alert"></div>
-
-          <!-- Step A: Make Payment & Upload Screenshot -->
-          <div id="upiStepPayment">
-            <!-- Amount Card -->
-            <div class="p-3 mb-3 rounded-3 text-center border" style="background: rgba(var(--primary-rgb, 99, 102, 241), 0.08); border-color: rgba(99, 102, 241, 0.25) !important;">
-              <span class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.5px;">Fixed Plan Amount</span>
-              <div class="display-6 fw-bolder text-primary my-1" id="upiModalAmount">₹180</div>
-              <div class="small text-muted" id="upiModalStudentInfo">Student Broadband Access Plan</div>
-            </div>
-
-            <!-- PrimeNet UPI ID with 1-Click Copy -->
-            <div class="mb-3">
-              <label class="form-label small text-muted fw-semibold mb-1">PrimeNet UPI ID</label>
-              <div class="input-group">
-                <span class="input-group-text bg-body-tertiary border-end-0 text-muted"><i data-lucide="at-sign" style="width: 16px; height: 16px;"></i></span>
-                <input type="text" class="form-control font-monospace fw-bold bg-body-tertiary border-start-0 border-end-0" id="upiIdDisplay" value="8260452263@okbizaxis" readonly>
-                <button class="btn btn-outline-primary" type="button" id="btnCopyUpiId" title="Copy UPI ID to clipboard">
-                  <i data-lucide="copy" class="me-1"></i> <span id="copyUpiBtnText">Copy UPI ID</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Deep Link: Pay with UPI Button (Opens UPI apps on mobile) -->
-            <div class="mb-3">
-              <a id="btnPayWithUpi" href="upi://pay?pa=8260452263@okbizaxis&pn=PRIMENET&am=180&cu=INR" class="btn btn-success btn-lg w-100 py-2.5 fw-bold d-flex align-items-center justify-content-center gap-2 shadow-sm text-decoration-none">
-                <i data-lucide="smartphone"></i> Pay with UPI (PhonePe / GPay / Paytm)
-              </a>
-              <div class="form-text text-muted small text-center mt-1">
-                Tapping opens PhonePe, Google Pay, Paytm, or BHIM with ₹180 pre-filled.
-              </div>
-            </div>
-
-            <!-- QR Code Fallback Toggle & Container -->
-            <div class="mb-3 text-center">
-              <button class="btn btn-sm btn-link text-decoration-none text-muted" type="button" data-bs-toggle="collapse" data-bs-target="#qrCodeCollapse" aria-expanded="true" aria-controls="qrCodeCollapse" id="btnToggleQrCode">
-                <i data-lucide="qr-code" class="me-1"></i> Show / Hide QR Code Fallback
-              </button>
-              <div class="collapse show mt-2" id="qrCodeCollapse">
-                <div class="p-3 border rounded-3 text-center bg-body-tertiary">
-                  <img id="upiModalQrCode" src="assets/payment_qr.png" alt="PrimeNet UPI QR" class="img-fluid rounded border shadow-sm p-1" style="max-height: 180px; display: block; margin: 0 auto 10px auto;">
-                  <div class="small text-muted mb-2">Scan with any UPI app on another phone or desktop</div>
-                  <a id="btnDownloadUpiQr" href="assets/payment_qr.png" download="payment_qr.png" class="btn btn-outline-primary btn-sm px-3">
-                    <i data-lucide="download" class="me-1"></i> Download QR Code
-                  </a>
-                </div>
-              </div>
-            </div>
-
-            <hr class="my-3 opacity-25">
-
-            <!-- Upload Payment Screenshot -->
-            <div class="mb-2">
-              <label class="form-label small fw-bold text-primary mb-1">
-                <i data-lucide="upload-cloud" class="me-1"></i> Upload Payment Screenshot *
-              </label>
-              <p class="small text-muted mb-2">After making payment, take a screenshot showing Transaction ID / UTR and upload below:</p>
-              <input type="file" class="form-control" id="upiPaymentScreenshot" accept="image/*" required>
-              <div id="upiScreenshotPreviewWrapper" class="mt-2 text-center d-none">
-                <img id="upiScreenshotPreview" src="" alt="Screenshot Preview" class="img-fluid rounded border shadow-sm p-1" style="max-height: 140px;">
-              </div>
-            </div>
-
-            <div class="d-grid mt-3">
-              <button type="button" class="btn btn-accent btn-lg" id="btnSubmitUpiPayment">
-                <i data-lucide="check-circle" class="me-2"></i> Submit Payment Proof
-              </button>
-            </div>
-          </div>
-
-          <!-- Step B: Confirmation & Status Screen -->
-          <div id="upiStepConfirmation" class="d-none text-center py-3">
-            <div class="mb-3">
-              <div class="bento-icon mx-auto text-warning" style="width: 56px; height: 56px; font-size: 28px;">
-                <i data-lucide="clock"></i>
-              </div>
-              <h4 class="fw-bold mt-2 mb-1">Payment Proof Submitted</h4>
-              <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-3 py-1.5 fs-6 fw-bold">PENDING_VERIFICATION</span>
-            </div>
-
-            <div class="p-3 my-3 rounded-3 border text-center" style="background: rgba(0, 0, 0, 0.03);">
-              <span class="small text-muted d-block text-uppercase fw-semibold" style="letter-spacing: 0.5px;">Your Unique Payment / Registration ID</span>
-              <div class="d-flex align-items-center justify-content-center gap-2 mt-1">
-                <span class="fs-4 fw-bolder text-accent font-monospace" id="confirmedPaymentIdText">PN-PAY-XXXXXX</span>
-                <button class="btn btn-sm btn-outline-secondary py-1 px-2" id="btnCopyConfirmedPaymentId" title="Copy Payment ID">
-                  <i data-lucide="copy"></i>
-                </button>
-              </div>
-              <span class="small text-muted d-block mt-1">Save this ID to check your connection status.</span>
-            </div>
-
-            <div class="alert alert-info text-start small mb-3">
-              <i data-lucide="info" class="me-1"></i>
-              Your payment screenshot has been uploaded. An administrator will manually verify the payment against bank records and activate your internet connection shortly.
-            </div>
-
-            <div class="d-flex gap-2 justify-content-center">
-              <button type="button" class="btn btn-primary" data-bs-dismiss="modal">
-                <i data-lucide="check" class="me-1"></i> Done
-              </button>
-              <button type="button" class="btn btn-outline-primary" id="btnTrackFromConfirmation">
-                <i data-lucide="receipt" class="me-1"></i> Track Status
-              </button>
-            </div>
-          </div>
-
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 1C. PAYMENT STATUS LOOKUP MODAL -->
-  <div class="modal fade" id="paymentStatusModal" tabindex="-1" aria-labelledby="paymentStatusModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content glass-card text-start">
-        <div class="modal-header border-0 pb-0">
-          <div class="d-flex align-items-center gap-2">
-            <div class="bento-icon m-0" style="width: 38px; height: 38px;"><i data-lucide="receipt"></i></div>
-            <div>
-              <h5 class="modal-title fs-5 fw-bold mb-0" id="paymentStatusModalLabel">Track Payment &amp; Connection</h5>
-              <span class="text-muted small">Check manual verification and connection status</span>
-            </div>
-          </div>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-
-        <div class="modal-body py-4">
-          <div class="alert alert-danger d-none" id="trackPaymentAlert" role="alert"></div>
-
-          <!-- Search Form -->
-          <form id="trackPaymentForm" novalidate>
-            <div class="contact-input-wrapper mb-3">
-              <input type="text" id="trackPaymentQuery" required placeholder="Enter Payment ID, Mobile, or Roll No">
-              <i data-lucide="hash"></i>
-            </div>
-            <button type="submit" class="btn btn-primary w-100" id="btnTrackPaymentSubmit">
-              <i data-lucide="search" class="me-1"></i> Check Status
-            </button>
-          </form>
-
-          <!-- Result Container -->
-          <div id="trackPaymentResultContainer" class="mt-4 d-none">
-            <!-- Dynamic Result Card rendered by JavaScript -->
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 1D. REJECT PAYMENT REASON MODAL (ADMIN ONLY) -->
-  <div class="modal fade" id="rejectPaymentModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-      <div class="modal-content glass-card text-start">
-        <div class="modal-header border-0 pb-0">
-          <h5 class="modal-title fw-bold text-danger"><i data-lucide="x-circle" class="me-1"></i> Reject Payment</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body py-3">
-          <p class="small text-muted mb-2">Provide a reason for rejecting this payment proof. The student can view this reason and re-upload payment proof.</p>
-          <input type="hidden" id="rejectStudentId">
-          <label class="form-label small fw-semibold">Rejection Reason</label>
-          <textarea class="form-control mb-3" id="rejectPaymentReason" rows="3" placeholder="e.g. UTR not found in bank statement, screenshot illegible, incorrect amount..."></textarea>
-          <div class="d-grid gap-2">
-            <button type="button" class="btn btn-danger" id="btnConfirmRejectPayment">
-              Confirm Rejection
-            </button>
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          </div>
         </div>
       </div>
     </div>
@@ -1889,7 +1598,6 @@
   </div>
 
   <!-- Scripts -->
-  <script src="bootstrap.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script src="script.js?v=8.0.0"></script>
   <script>

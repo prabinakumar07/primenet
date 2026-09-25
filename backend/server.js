@@ -2,11 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const path = require('path');
-const fs = require('fs');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
-
-const uploadsPath = path.join(__dirname, 'uploads');
-fs.mkdirSync(uploadsPath, { recursive: true });
 
 // Initialize database
 const db = require('./database/db');
@@ -80,9 +76,6 @@ app.use(express.static(frontendPath, {
     }
   }
 }));
-
-// Serve uploaded payment screenshots and local files
-app.use('/uploads', express.static(uploadsPath));
 
 // Routes
 const authRoutes = require('./routes/authRoutes');

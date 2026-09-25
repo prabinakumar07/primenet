@@ -37,16 +37,7 @@ const studentSchema = new mongoose.Schema({
   mac_address_2: { type: String, default: '', trim: true },
   mac_address_3: { type: String, default: '', trim: true },
   mac_address_4: { type: String, default: '', trim: true },
-  payment_id: { type: String, trim: true, sparse: true, index: true },
-  payment_amount: { type: Number, default: 180 },
-  payment_status: { 
-    type: String, 
-    default: 'Unpaid', 
-    enum: ['Paid', 'Unpaid', 'Partially Paid', 'PENDING_VERIFICATION', 'APPROVED', 'REJECTED'] 
-  },
-  payment_rejection_reason: { type: String, default: '', trim: true },
-  payment_verified_at: { type: Date, default: null },
-  payment_verified_by: { type: String, default: '', trim: true },
+  payment_status: { type: String, default: 'Unpaid', enum: ['Paid', 'Unpaid', 'Partially Paid'] },
   screenshot_url: { type: String, default: '' },
   pay_later_date: { type: Date, default: null },
   status: { type: String, default: 'Pending', enum: ['Pending', 'Accepted', 'Rejected'] },
@@ -251,24 +242,7 @@ async function seedDefaultSettings() {
         }
       });
       await newContact.save();
-    }
-
-    const existingPaymentConfig = await Setting.findOne({ key: 'payment_config' });
-    if (!existingPaymentConfig) {
-      const upiId = process.env.PRIMENET_UPI_ID || '8260452263@okbizaxis';
-      const amount = Number(process.env.PRIMENET_PAYMENT_AMOUNT) || 180;
-      const newPaymentConfig = new Setting({
-        key: 'payment_config',
-        value: {
-          upi_id: upiId,
-          amount: amount,
-          payee_name: 'PRIMENET',
-          currency: 'INR',
-          qr_code_url: 'assets/payment_qr.png'
-        }
-      });
-      await newPaymentConfig.save();
-      console.log(`Default payment settings seeded (UPI ID: ${upiId}, Amount: ₹${amount}).`);
+      console.log('Default contact settings seeded with social links.');
     }
   } catch (err) {
     console.error('Error seeding default settings:', err.message);

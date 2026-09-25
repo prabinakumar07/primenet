@@ -7,9 +7,6 @@ const verifyToken = require('../middleware/auth');
 
 // Public routes
 router.post('/register', studentController.registerStudent);
-router.get('/payment-config', studentController.getPaymentConfig);
-router.get('/payment-status/:query', studentController.getPaymentStatus);
-router.post('/payment-reupload/:id', studentController.reuploadPaymentScreenshot);
 router.get('/speedtest-payload', studentController.getSpeedtestPayload);
 router.get('/speedtest-config', studentController.getSpeedtestConfig);
 router.get('/contact-config', studentController.getContactConfig);
@@ -28,7 +25,6 @@ router.post('/upload', upload.single('file'), studentController.uploadFile);
 // Admin-only routes (protected by JWT verification token)
 router.get('/', verifyToken, studentController.getAllStudents);
 router.get('/stats', verifyToken, studentController.getStats);
-router.get('/verifications', verifyToken, studentController.getPaymentVerifications);
 router.get('/export-mac', verifyToken, studentController.exportAcceptedMac);
 router.get('/export-csv', verifyToken, studentController.exportCSV);
 router.put('/speedtest-config', verifyToken, studentController.updateSpeedtestConfig);
@@ -40,7 +36,6 @@ router.put('/other-macs', verifyToken, studentController.updateOtherMacs);
 router.post('/broadcast', verifyToken, studentController.sendMailBroadcast);
 router.put('/:id/status', verifyToken, studentController.updateStatus);
 router.put('/:id/payment', verifyToken, studentController.updatePaymentStatus);
-router.put('/:id/verify-payment', verifyToken, studentController.verifyPayment);
 router.post('/:id/message', verifyToken, studentController.sendSingleMail);
 router.put('/:id', verifyToken, studentController.editStudent);
 router.delete('/:id', verifyToken, studentController.deleteStudent);
