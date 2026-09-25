@@ -35,6 +35,24 @@ document.addEventListener('DOMContentLoaded', () => {
   const screenshotError = document.getElementById('screenshotError');
   const screenshotOpenNewTab = document.getElementById('screenshotOpenNewTab');
 
+  // Payment Modals
+  const upiPaymentModalEl = document.getElementById('upiPaymentModal');
+  const upiPaymentModal = upiPaymentModalEl ? new bootstrap.Modal(upiPaymentModalEl) : null;
+  const paymentStatusModalEl = document.getElementById('paymentStatusModal');
+  const paymentStatusModal = paymentStatusModalEl ? new bootstrap.Modal(paymentStatusModalEl) : null;
+  const rejectPaymentModalEl = document.getElementById('rejectPaymentModal');
+  const rejectPaymentModal = rejectPaymentModalEl ? new bootstrap.Modal(rejectPaymentModalEl) : null;
+
+  // Payment System State
+  let paymentConfig = {
+    upi_id: '8260452263@okbizaxis',
+    amount: 180,
+    payee_name: 'PRIMENET',
+    currency: 'INR',
+    upi_intent: 'upi://pay?pa=8260452263@okbizaxis&pn=PRIMENET&am=180&cu=INR'
+  };
+  let pendingRegistrationData = null;
+
   // Forms
   const registerForm = document.getElementById('registerForm');
   const registerAlert = document.getElementById('registerAlert');
@@ -354,14 +372,60 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ==========================================
      STUDENT CONNECTION REGISTRATION (PUBLIC)
+  /* ==========================================
+     PAYMENT CONFIGURATION & INTENT MANAGEMENT
+     ========================================== */
+  async function fetchPaymentConfig() {
+    try {
+      const res = await fetch(`${API_BASE}/students/payment-config`);
+      if (res.ok) {
+        const config = await res.json();
+        paymentConfig = { ...paymentConfig, ...config };
+      }
+    } catch (e) {
+      console.warn('Could not fetch payment config, using defaults:', e.message);
+    }
+    updatePaymentUI();
+  }
+
+  function updatePaymentUI() {
+    // 1. Update Pay Now buttons
+    const btnRegisterSubmit = document.getElementById('btnRegisterSubmit');
+    const regPaymentMethod = document.getElementById('regPaymentMethod');
+    if (btnRegisterSubmit) {
+      if (regPaymentMethod && regPaymentMethod.value === 'C') {
+        btnRegisterSubmit.innerHTML = '<i data-lucide="check-circle" class="me-2"></i>Register Connection (Cash)';
+      } else {
+        btnRegisterSubmit.innerHTML = `<i data-lucide="shield-check" class="me-2"></i>Pay Now ₹${paymentConfig.amount}`;
+      }
+    }
+
+    // 2. Update UPI Modal Amount & ID
+    const upiModalAmount = document.getElementById('upiModalAmount');
+    if (upiModalAmount) upiModalAmount.textContent = `₹${paymentConfig.amount}`;
+
+    const upiIdDisplay = document.getElementById('upiIdDisplay');
+    if (upiIdDisplay) upiIdDisplay.value = paymentConfig.upi_id;
+
+    const btnPayWithUpi = document.getElementById('btnPayWithUpi');
+    if (btnPayWithUpi) {
+      btnPayWithUpi.href = paymentConfig.upi_intent || `upi://pay?pa=${encodeURIComponent(paymentConfig.upi_id)}&pn=PRIMENET&am=${paymentConfig.amount}&cu=INR`;
+    }
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  fetchPaymentConfig();
+
+  /* ==========================================
+     STUDENT REGISTRATION & PAYMENT MODAL FLOW
      ========================================== */
   registerForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    
-    // Clear previous alerts
+
     registerAlert.classList.add('d-none');
     registerSuccessAlert.classList.add('d-none');
-    
+
     const name = document.getElementById('regName').value.trim();
     let mobile = cleanMobileNumber(document.getElementById('regMobile').value);
     document.getElementById('regMobile').value = mobile;
@@ -371,8 +435,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const room_type = document.getElementById('regRoomType') ? document.getElementById('regRoomType').value : '';
     const college_roll_no = document.getElementById('regCollegeRoll') ? document.getElementById('regCollegeRoll').value.trim().toUpperCase() : '';
     const mac_address = document.getElementById('regMac').value.trim();
-    const payment_method = document.getElementById('regPaymentMethod').value;
-    const screenshotFile = document.getElementById('regScreenshot').files[0];
+    const payment_method = document.getElementById('regPaymentMethod') ? document.getElementById('regPaymentMethod').value : 'O';
 
     // Client Side Validations
     let errors = [];
@@ -397,7 +460,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!validateMacAddress(mac_address)) errors.push('Please enter a valid MAC address (e.g. AA:BB:CC:DD:EE:01).');
     if (!payment_method) errors.push('Please select a payment method.');
-    if (payment_method === 'O' && !screenshotFile) errors.push('Please upload a payment screenshot.');
 
     if (errors.length > 0) {
       registerAlert.innerHTML = errors.join('<br>');
@@ -406,12 +468,155 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    toggleSpinner(true);
+    // Cache validated student data
+    pendingRegistrationData = {
+      name,
+      mobile,
+      email,
+      hostel_id,
+      room_number,
+      room_type: hostel_id === 'kapilash' ? '' : room_type,
+      college_roll_no: hostel_id === 'kapilash' ? college_roll_no : '',
+      mac_address,
+      payment_method
+    };
 
-    try {
-      let screenshot_url = '';
-      if (payment_method === 'O') {
-        // 1. Upload payment screenshot first
+    // If Cash Payment: Submit directly
+    if (payment_method === 'C') {
+      toggleSpinner(true);
+      try {
+        const response = await fetch(`${API_BASE}/students/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...pendingRegistrationData, screenshot_url: '' })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Registration failed.');
+
+        registerSuccessAlert.textContent = data.message;
+        registerSuccessAlert.classList.remove('d-none');
+        registerForm.reset();
+        registerForm.classList.remove('was-validated');
+        setTimeout(() => {
+          registerModal.hide();
+          registerSuccessAlert.classList.add('d-none');
+        }, 3000);
+      } catch (err) {
+        registerAlert.textContent = err.message;
+        registerAlert.classList.remove('d-none');
+      } finally {
+        toggleSpinner(false);
+      }
+      return;
+    }
+
+    // If Online Payment: Open Mobile-Friendly UPI Payment Modal
+    registerModal.hide();
+
+    // Populate UPI Modal details
+    const studentInfoEl = document.getElementById('upiModalStudentInfo');
+    if (studentInfoEl) {
+      const hostelName = hostel_id === 'mahima' ? 'Mahima Chatrabash' : 'Kapilash Chatrabash';
+      const detailLabel = hostel_id === 'kapilash' && college_roll_no ? `Roll: ${college_roll_no}` : `Room ${room_number}`;
+      studentInfoEl.textContent = `${name} • ${detailLabel} (${hostelName})`;
+    }
+
+    // Reset UPI Modal state
+    const upiStepPayment = document.getElementById('upiStepPayment');
+    const upiStepConfirmation = document.getElementById('upiStepConfirmation');
+    const upiPaymentAlert = document.getElementById('upiPaymentAlert');
+    const upiPaymentScreenshot = document.getElementById('upiPaymentScreenshot');
+    const upiScreenshotPreviewWrapper = document.getElementById('upiScreenshotPreviewWrapper');
+
+    if (upiStepPayment) upiStepPayment.classList.remove('d-none');
+    if (upiStepConfirmation) upiStepConfirmation.classList.add('d-none');
+    if (upiPaymentAlert) upiPaymentAlert.classList.add('d-none');
+    if (upiPaymentScreenshot) upiPaymentScreenshot.value = '';
+    if (upiScreenshotPreviewWrapper) upiScreenshotPreviewWrapper.classList.add('d-none');
+
+    updatePaymentUI();
+    if (upiPaymentModal) upiPaymentModal.show();
+  });
+
+  // Dynamic payment method toggling for Student Registration Form
+  const regPaymentMethod = document.getElementById('regPaymentMethod');
+  if (regPaymentMethod) {
+    regPaymentMethod.addEventListener('change', () => {
+      updatePaymentUI();
+    });
+  }
+
+  // 1-Click Copy PrimeNet UPI ID
+  const btnCopyUpiId = document.getElementById('btnCopyUpiId');
+  if (btnCopyUpiId) {
+    btnCopyUpiId.addEventListener('click', () => {
+      const upiId = paymentConfig.upi_id || '8260452263@okbizaxis';
+      navigator.clipboard.writeText(upiId).then(() => {
+        const copyText = document.getElementById('copyUpiBtnText');
+        if (copyText) copyText.textContent = 'Copied!';
+        btnCopyUpiId.classList.remove('btn-outline-primary');
+        btnCopyUpiId.classList.add('btn-success');
+        showToast('PrimeNet UPI ID copied to clipboard!');
+        setTimeout(() => {
+          if (copyText) copyText.textContent = 'Copy UPI ID';
+          btnCopyUpiId.classList.remove('btn-success');
+          btnCopyUpiId.classList.add('btn-outline-primary');
+        }, 2000);
+      }).catch(() => {
+        showToast('Failed to copy UPI ID automatically. Please copy manually.', 'error');
+      });
+    });
+  }
+
+  // Preview screenshot upon file selection in UPI Modal
+  const upiPaymentScreenshot = document.getElementById('upiPaymentScreenshot');
+  if (upiPaymentScreenshot) {
+    upiPaymentScreenshot.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      const previewWrapper = document.getElementById('upiScreenshotPreviewWrapper');
+      const previewImg = document.getElementById('upiScreenshotPreview');
+      if (file && previewImg && previewWrapper) {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          previewImg.src = event.target.result;
+          previewWrapper.classList.remove('d-none');
+        };
+        reader.readAsDataURL(file);
+      }
+    });
+  }
+
+  // Submit UPI Payment Screenshot & Finalize Registration
+  const btnSubmitUpiPayment = document.getElementById('btnSubmitUpiPayment');
+  if (btnSubmitUpiPayment) {
+    btnSubmitUpiPayment.addEventListener('click', async () => {
+      const upiPaymentAlert = document.getElementById('upiPaymentAlert');
+      if (upiPaymentAlert) upiPaymentAlert.classList.add('d-none');
+
+      const screenshotInput = document.getElementById('upiPaymentScreenshot');
+      const screenshotFile = screenshotInput ? screenshotInput.files[0] : null;
+
+      if (!screenshotFile) {
+        if (upiPaymentAlert) {
+          upiPaymentAlert.textContent = 'Please select your payment screenshot proof before submitting.';
+          upiPaymentAlert.classList.remove('d-none');
+        }
+        return;
+      }
+
+      if (!pendingRegistrationData) {
+        if (upiPaymentAlert) {
+          upiPaymentAlert.textContent = 'Registration session expired. Please start over from the registration form.';
+          upiPaymentAlert.classList.remove('d-none');
+        }
+        return;
+      }
+
+      btnSubmitUpiPayment.disabled = true;
+      btnSubmitUpiPayment.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Submitting Verification...';
+
+      try {
+        // 1. Upload screenshot
         const formData = new FormData();
         formData.append('file', screenshotFile);
 
@@ -419,103 +624,81 @@ document.addEventListener('DOMContentLoaded', () => {
           method: 'POST',
           body: formData
         });
-
         const uploadData = await uploadRes.json();
-        if (!uploadRes.ok) {
-          throw new Error(uploadData.message || 'Failed to upload payment screenshot.');
+        if (!uploadRes.ok) throw new Error(uploadData.message || 'Failed to upload screenshot image.');
+
+        const screenshot_url = uploadData.url;
+
+        // 2. Submit student registration with screenshot_url
+        const regRes = await fetch(`${API_BASE}/students/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...pendingRegistrationData,
+            screenshot_url,
+            payment_method: 'O'
+          })
+        });
+
+        const regData = await regRes.json();
+        if (!regRes.ok) throw new Error(regData.message || 'Failed to submit connection registration.');
+
+        // 3. Transition to Confirmation State
+        const upiStepPayment = document.getElementById('upiStepPayment');
+        const upiStepConfirmation = document.getElementById('upiStepConfirmation');
+        const confirmedPaymentIdText = document.getElementById('confirmedPaymentIdText');
+
+        if (upiStepPayment) upiStepPayment.classList.add('d-none');
+        if (upiStepConfirmation) upiStepConfirmation.classList.remove('d-none');
+
+        const finalPaymentId = regData.payment_id || `PN-PAY-${(regData.studentId || '').slice(-6).toUpperCase()}`;
+        if (confirmedPaymentIdText) confirmedPaymentIdText.textContent = finalPaymentId;
+
+        // Copy Confirmed Payment ID Button
+        const btnCopyConfirmedPaymentId = document.getElementById('btnCopyConfirmedPaymentId');
+        if (btnCopyConfirmedPaymentId) {
+          btnCopyConfirmedPaymentId.onclick = () => {
+            navigator.clipboard.writeText(finalPaymentId);
+            showToast('Payment ID copied to clipboard!');
+          };
         }
 
-        screenshot_url = uploadData.url;
-      }
+        // Reset registration form
+        registerForm.reset();
+        registerForm.classList.remove('was-validated');
+        pendingRegistrationData = null;
 
-      // 2. Submit student registration with screenshot_url, payment_method, hostel_id, room_type / college_roll_no
-      const response = await fetch(`${API_BASE}/students/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          name, 
-          mobile, 
-          email, 
-          hostel_id, 
-          room_number, 
-          room_type: hostel_id === 'kapilash' ? '' : room_type, 
-          college_roll_no: hostel_id === 'kapilash' ? college_roll_no : '',
-          mac_address, 
-          screenshot_url, 
-          payment_method 
-        })
-      });
+        if (window.lucide) lucide.createIcons();
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Registration failed.');
-      }
-
-      // Success
-      registerSuccessAlert.textContent = data.message;
-      registerSuccessAlert.classList.remove('d-none');
-      registerForm.reset();
-      registerForm.classList.remove('was-validated');
-      
-      // Auto close modal after 3 seconds
-      setTimeout(() => {
-        registerModal.hide();
-        registerSuccessAlert.classList.add('d-none');
-      }, 3000);
-      
-    } catch (error) {
-      registerAlert.textContent = error.message;
-      registerAlert.classList.remove('d-none');
-    } finally {
-      toggleSpinner(false);
-    }
-  });
-
-  // Clear alerts on modal close
-  registerModalEl.addEventListener('hidden.bs.modal', () => {
-    registerForm.reset();
-    registerForm.classList.remove('was-validated');
-    registerAlert.classList.add('d-none');
-    registerSuccessAlert.classList.add('d-none');
-    
-    // Reset payment instructions state
-    const qrCodeContainer = document.getElementById('qrCodeContainer');
-    const screenshotContainer = document.getElementById('screenshotContainer');
-    const regScreenshot = document.getElementById('regScreenshot');
-    const paymentInstructionsText = document.getElementById('paymentInstructionsText');
-    if (qrCodeContainer) qrCodeContainer.classList.remove('d-none');
-    if (screenshotContainer) screenshotContainer.classList.remove('d-none');
-    if (regScreenshot) regScreenshot.setAttribute('required', '');
-    if (paymentInstructionsText) {
-      paymentInstructionsText.textContent = 'Scan the QR code below using any UPI app to pay for your chosen plan (₹180 Normal / ₹350 Gaming), then upload the payment screenshot.';
-    }
-  });
-
-  // Dynamic payment method toggling for Student Registration Form
-  const regPaymentMethod = document.getElementById('regPaymentMethod');
-  if (regPaymentMethod) {
-    regPaymentMethod.addEventListener('change', () => {
-      const val = regPaymentMethod.value;
-      const qrCodeContainer = document.getElementById('qrCodeContainer');
-      const screenshotContainer = document.getElementById('screenshotContainer');
-      const regScreenshot = document.getElementById('regScreenshot');
-      const paymentInstructionsText = document.getElementById('paymentInstructionsText');
-      if (val === 'C') {
-        // Cash selected
-        if (qrCodeContainer) qrCodeContainer.classList.add('d-none');
-        if (screenshotContainer) screenshotContainer.classList.add('d-none');
-        if (regScreenshot) regScreenshot.removeAttribute('required');
-        if (paymentInstructionsText) {
-          paymentInstructionsText.textContent = 'Please pay the plan amount (₹180 Normal / ₹350 Gaming) in cash to the administrator to complete your registration.';
+        // Refresh dashboard if active
+        if (adminDashboardWrapper && !adminDashboardWrapper.classList.contains('d-none')) {
+          loadDashboardData();
         }
-      } else {
-        // Online selected
-        if (qrCodeContainer) qrCodeContainer.classList.remove('d-none');
-        if (screenshotContainer) screenshotContainer.classList.remove('d-none');
-        if (regScreenshot) regScreenshot.setAttribute('required', '');
-        if (paymentInstructionsText) {
-          paymentInstructionsText.textContent = 'Scan the QR code below using any UPI app to pay for your chosen plan (₹180 Normal / ₹350 Gaming), then upload the payment screenshot.';
+      } catch (err) {
+        if (upiPaymentAlert) {
+          upiPaymentAlert.textContent = err.message;
+          upiPaymentAlert.classList.remove('d-none');
+        }
+      } finally {
+        btnSubmitUpiPayment.disabled = false;
+        btnSubmitUpiPayment.innerHTML = '<i data-lucide="check-circle" class="me-2"></i> Submit Payment Proof';
+        if (window.lucide) lucide.createIcons();
+      }
+    });
+  }
+
+  // Open Track Status from confirmation screen
+  const btnTrackFromConfirmation = document.getElementById('btnTrackFromConfirmation');
+  if (btnTrackFromConfirmation) {
+    btnTrackFromConfirmation.addEventListener('click', () => {
+      const paymentId = document.getElementById('confirmedPaymentIdText') ? document.getElementById('confirmedPaymentIdText').textContent.trim() : '';
+      if (upiPaymentModal) upiPaymentModal.hide();
+      if (paymentStatusModal) {
+        paymentStatusModal.show();
+        const queryInput = document.getElementById('trackPaymentQuery');
+        if (queryInput && paymentId) {
+          queryInput.value = paymentId;
+          document.getElementById('btnTrackPaymentSubmit').click();
         }
       }
     });
@@ -903,7 +1086,8 @@ document.addEventListener('DOMContentLoaded', () => {
         guestMacList.value = otherMacs.guest_macs || '';
       }
 
-      // Charts rendering removed
+      // 4. Fetch Payment Verifications Queue
+      fetchPaymentVerifications();
 
     } catch (err) {
       showToast(err.message, 'error');
@@ -976,6 +1160,9 @@ document.addEventListener('DOMContentLoaded', () => {
         (student.college_roll_no && student.college_roll_no.toLowerCase().includes(searchVal)) ||
         (student.hostel_id && student.hostel_id.toLowerCase().includes(searchVal)) ||
         (student.hostel_name && student.hostel_name.toLowerCase().includes(searchVal)) ||
+        (student.payment_id && student.payment_id.toLowerCase().includes(searchVal)) ||
+        (student.email && student.email.toLowerCase().includes(searchVal)) ||
+        (student.mobile && student.mobile.includes(searchVal)) ||
         (student.mac_address_2 && student.mac_address_2.toLowerCase().includes(searchVal)) ||
         (student.mac_address_3 && student.mac_address_3.toLowerCase().includes(searchVal)) ||
         (student.mac_address_4 && student.mac_address_4.toLowerCase().includes(searchVal));
@@ -984,7 +1171,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const matchesStatus = (statusVal === 'All') || (student.status === statusVal);
       
       // 3. Payment Status Match
-      const matchesPaymentStatus = (paymentStatusVal === 'All') || (student.payment_status === paymentStatusVal);
+      const matchesPaymentStatus = (paymentStatusVal === 'All') || 
+        (student.payment_status === paymentStatusVal) ||
+        (paymentStatusVal === 'APPROVED' && (student.payment_status === 'APPROVED' || student.payment_status === 'Paid'));
       
       // 4. Payment Method Match
       const matchesPaymentMethod = (paymentMethodVal === 'All') || (student.payment_method === paymentMethodVal);
@@ -1086,6 +1275,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </td>
         <td>
           <div class="fw-bold text-light-contrast">${student.name}</div>
+          ${student.payment_id ? `<span class="badge bg-secondary-subtle text-secondary font-monospace" style="font-size: 0.72rem;" title="Payment ID">${student.payment_id}</span>` : ''}
           <div class="text-muted small" style="font-size: 0.75rem;">Reg: ${new Date(student.created_at).toLocaleDateString()} ${new Date(student.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
           ${payLaterBadge}
         </td>
@@ -1148,9 +1338,9 @@ document.addEventListener('DOMContentLoaded', () => {
               </button>
             ` : ''}
             ${student.screenshot_url ? `
-              <a href="${student.screenshot_url}" target="_blank" class="btn btn-sm btn-outline-info" title="View Payment Screenshot">
+              <button class="btn btn-sm btn-outline-info action-view-screenshot-btn" data-url="${student.screenshot_url}" title="View Payment Screenshot">
                 <i data-lucide="eye" style="width: 15px; height: 15px;"></i>
-              </a>
+              </button>
             ` : ''}
             <button class="btn btn-sm btn-outline-primary action-edit" data-id="${student.id}" title="Edit Registration">
               <i data-lucide="edit" style="width: 15px; height: 15px;"></i>
@@ -1158,9 +1348,17 @@ document.addEventListener('DOMContentLoaded', () => {
             <button class="btn btn-sm btn-outline-info action-message" data-id="${student.id}" title="Send Message / Payment Reminder">
               <i data-lucide="mail" style="width: 15px; height: 15px;"></i>
             </button>
-            ${student.payment_status === 'Paid' ? `
-              <button class="btn btn-sm btn-success action-toggle-payment" data-id="${student.id}" title="Payment Status: Paid. Click to cycle to Unpaid.">
-                <i data-lucide="check-circle" style="width: 14px; height: 14px;"></i> Paid
+            ${student.payment_status === 'Paid' || student.payment_status === 'APPROVED' ? `
+              <button class="btn btn-sm btn-success action-toggle-payment" data-id="${student.id}" title="Payment Status: ${student.payment_status}. Click to cycle to Unpaid.">
+                <i data-lucide="check-circle" style="width: 14px; height: 14px;"></i> ${student.payment_status === 'APPROVED' ? 'Approved' : 'Paid'}
+              </button>
+            ` : student.payment_status === 'PENDING_VERIFICATION' ? `
+              <button class="btn btn-sm btn-warning text-dark action-toggle-payment" data-id="${student.id}" title="Payment Status: Pending Verification. Click to view verification queue.">
+                <i data-lucide="clock" style="width: 14px; height: 14px;"></i> Verifying
+              </button>
+            ` : student.payment_status === 'REJECTED' ? `
+              <button class="btn btn-sm btn-danger action-toggle-payment" data-id="${student.id}" title="Payment Status: Rejected.">
+                <i data-lucide="x-circle" style="width: 14px; height: 14px;"></i> Rejected
               </button>
             ` : student.payment_status === 'Partially Paid' ? `
               <button class="btn btn-sm btn-info text-white action-toggle-payment" data-id="${student.id}" title="Payment Status: Partially Paid. Click to cycle to Paid.">
@@ -1204,14 +1402,24 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     });
 
+    document.querySelectorAll('.action-view-screenshot-btn').forEach(btn => {
+      btn.addEventListener('click', () => openScreenshotModal(btn.dataset.url));
+    });
+
     document.querySelectorAll('.action-toggle-payment').forEach(btn => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.id;
         const student = allStudents.find(s => String(s.id) === String(id));
         if (student) {
+          if (student.payment_status === 'PENDING_VERIFICATION') {
+            switchDashboardTab('payments');
+            return;
+          }
           let nextStatus = 'Unpaid';
           if (student.payment_status === 'Unpaid') nextStatus = 'Partially Paid';
           else if (student.payment_status === 'Partially Paid') nextStatus = 'Paid';
+          else if (student.payment_status === 'Paid' || student.payment_status === 'APPROVED') nextStatus = 'Unpaid';
+          else if (student.payment_status === 'REJECTED') nextStatus = 'PENDING_VERIFICATION';
           togglePaymentStatus(id, nextStatus);
         }
       });
@@ -1372,15 +1580,27 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // 2b. Open Screenshot Viewer Modal
-  function openScreenshotModal(id) {
-    const student = allStudents.find(s => String(s.id) === String(id));
-    if (!student || !student.screenshot_url) return;
+  function openScreenshotModal(target) {
+    if (!target) return;
+    let url = '';
+    if (typeof target === 'string' && (target.startsWith('http') || target.startsWith('/') || target.startsWith('data:') || target.startsWith('assets/'))) {
+      url = target;
+    } else {
+      const student = allStudents.find(s => String(s.id) === String(target));
+      if (student && student.screenshot_url) {
+        url = student.screenshot_url;
+      }
+    }
+    if (!url) {
+      showToast('No screenshot available to display.', 'error');
+      return;
+    }
 
     // Reset modal state
     screenshotSpinner.classList.remove('d-none');
     screenshotViewImg.classList.add('d-none');
     screenshotError.classList.add('d-none');
-    screenshotOpenNewTab.href = student.screenshot_url;
+    screenshotOpenNewTab.href = url;
 
     // Set handlers first, then trigger load via src
     screenshotViewImg.onload = () => {
@@ -1393,7 +1613,7 @@ document.addEventListener('DOMContentLoaded', () => {
       screenshotError.classList.remove('d-none');
     };
 
-    screenshotViewImg.src = student.screenshot_url;
+    screenshotViewImg.src = url;
     screenshotViewModal.show();
   }
 
@@ -1795,7 +2015,465 @@ document.addEventListener('DOMContentLoaded', () => {
     URL.revokeObjectURL(url);
   }
 
-  // Chart rendering functions removed
+  /* ==========================================
+     ADMIN DASHBOARD TAB SWITCHING & PAYMENT VERIFICATION
+     ========================================== */
+  function switchDashboardTab(tabName) {
+    const tabStudents = document.getElementById('tabBtnStudents');
+    const tabPayments = document.getElementById('tabBtnPayments');
+    const tabBroadcast = document.getElementById('tabBtnBroadcast');
+    const tabMacs = document.getElementById('tabBtnMacs');
+
+    const secStudents = document.getElementById('adminStudentsSection');
+    const secPayments = document.getElementById('adminPaymentVerificationSection');
+    const secBroadcast = document.getElementById('adminBroadcastSection');
+    const secMacs = document.getElementById('adminMacsSection');
+
+    [tabStudents, tabPayments, tabBroadcast, tabMacs].forEach(b => b && b.classList.remove('active'));
+    [secStudents, secPayments, secBroadcast, secMacs].forEach(s => s && s.classList.add('d-none'));
+
+    if (tabName === 'payments') {
+      if (tabPayments) tabPayments.classList.add('active');
+      if (secPayments) secPayments.classList.remove('d-none');
+      fetchPaymentVerifications();
+    } else if (tabName === 'broadcast') {
+      if (tabBroadcast) tabBroadcast.classList.add('active');
+      if (secBroadcast) secBroadcast.classList.remove('d-none');
+    } else if (tabName === 'macs') {
+      if (tabMacs) tabMacs.classList.add('active');
+      if (secMacs) secMacs.classList.remove('d-none');
+    } else {
+      if (tabStudents) tabStudents.classList.add('active');
+      if (secStudents) secStudents.classList.remove('d-none');
+    }
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  const tabBtnStudents = document.getElementById('tabBtnStudents');
+  const tabBtnPayments = document.getElementById('tabBtnPayments');
+  const tabBtnBroadcast = document.getElementById('tabBtnBroadcast');
+  const tabBtnMacs = document.getElementById('tabBtnMacs');
+  if (tabBtnStudents) tabBtnStudents.addEventListener('click', () => switchDashboardTab('students'));
+  if (tabBtnPayments) tabBtnPayments.addEventListener('click', () => switchDashboardTab('payments'));
+  if (tabBtnBroadcast) tabBtnBroadcast.addEventListener('click', () => switchDashboardTab('broadcast'));
+  if (tabBtnMacs) tabBtnMacs.addEventListener('click', () => switchDashboardTab('macs'));
+
+  // Payment Verification List & Actions
+  const filterVerificationStatus = document.getElementById('filterVerificationStatus');
+  const btnRefreshVerifications = document.getElementById('btnRefreshVerifications');
+  const paymentVerificationTableBody = document.getElementById('paymentVerificationTableBody');
+  const pendingVerificationBadge = document.getElementById('pendingVerificationBadge');
+  const verificationQueueBadge = document.getElementById('verificationQueueBadge');
+
+  if (filterVerificationStatus) {
+    filterVerificationStatus.addEventListener('change', fetchPaymentVerifications);
+  }
+  if (btnRefreshVerifications) {
+    btnRefreshVerifications.addEventListener('click', fetchPaymentVerifications);
+  }
+
+  async function fetchPaymentVerifications() {
+    if (!adminDashboardWrapper || adminDashboardWrapper.classList.contains('d-none')) return;
+
+    try {
+      const status = filterVerificationStatus ? filterVerificationStatus.value : 'PENDING_VERIFICATION';
+      const hostelParam = currentHostelFilter && currentHostelFilter !== 'all' 
+        ? `&hostel=${encodeURIComponent(currentHostelFilter)}` 
+        : '';
+      const response = await fetch(`${API_BASE}/students/verifications?status=${encodeURIComponent(status)}${hostelParam}`, {
+        headers: getAuthHeaders()
+      });
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          clearAdminSession();
+          switchToAdminDashboard(false);
+        }
+        return;
+      }
+
+      const data = await response.json();
+      const count = data.pendingCount || 0;
+      if (pendingVerificationBadge) pendingVerificationBadge.textContent = count;
+      if (verificationQueueBadge) verificationQueueBadge.textContent = `${count} Pending`;
+
+      renderPaymentVerificationTable(data.verifications || []);
+    } catch (e) {
+      console.warn('Could not fetch payment verifications:', e);
+    }
+  }
+
+  function renderPaymentVerificationTable(records) {
+    if (!paymentVerificationTableBody) return;
+    paymentVerificationTableBody.innerHTML = '';
+
+    if (records.length === 0) {
+      paymentVerificationTableBody.innerHTML = `
+        <tr>
+          <td colspan="8" class="text-center text-muted py-5">
+            <i data-lucide="check-check" class="display-6 mb-3 d-block text-success mx-auto" style="width: 44px; height: 44px;"></i>
+            All payment verifications caught up! No records in queue.
+          </td>
+        </tr>
+      `;
+      if (window.lucide) lucide.createIcons();
+      return;
+    }
+
+    records.forEach(item => {
+      const paymentId = item.payment_id || `PN-PAY-${(item.id || '').slice(-6).toUpperCase()}`;
+      const hostelBadge = item.hostel_id === 'kapilash'
+        ? `<span class="badge-hostel-kapilash"><i data-lucide="landmark" style="width: 12px; height: 12px;"></i>Kapilash</span>`
+        : `<span class="badge-hostel-mahima"><i data-lucide="building-2" style="width: 12px; height: 12px;"></i>Mahima</span>`;
+
+      const roomDetail = item.college_roll_no
+        ? `<div class="small font-monospace text-primary fw-semibold">${item.college_roll_no}</div>`
+        : `<div class="small text-muted">Room ${item.room_number || 'N/A'} (${item.room_type || 'A'})</div>`;
+
+      let proofCell = '';
+      if (item.screenshot_url) {
+        proofCell = `
+          <div class="d-flex align-items-center gap-2">
+            <img src="${item.screenshot_url}" class="rounded border p-0.5 action-view-screenshot-btn" data-url="${item.screenshot_url}" style="width: 44px; height: 44px; object-fit: cover; cursor: pointer;" title="Preview proof">
+            <button type="button" class="btn btn-sm btn-outline-primary action-view-screenshot-btn" data-url="${item.screenshot_url}" title="Inspect full size">
+              <i data-lucide="eye" style="width: 13px; height: 13px;"></i> View
+            </button>
+          </div>
+        `;
+      } else {
+        proofCell = `<span class="badge bg-secondary-subtle text-secondary">No Proof Uploaded</span>`;
+      }
+
+      let statusBadge = '';
+      if (item.payment_status === 'PENDING_VERIFICATION') {
+        statusBadge = `<span class="badge bg-warning-subtle text-warning border border-warning-subtle fw-bold">PENDING_VERIFICATION</span>`;
+      } else if (item.payment_status === 'APPROVED' || item.payment_status === 'Paid') {
+        statusBadge = `<span class="badge bg-success-subtle text-success border border-success-subtle fw-bold">APPROVED</span>`;
+      } else if (item.payment_status === 'REJECTED') {
+        statusBadge = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle fw-bold">REJECTED</span>`;
+      } else {
+        statusBadge = `<span class="badge bg-secondary-subtle text-secondary">${item.payment_status || 'Unpaid'}</span>`;
+      }
+
+      const dateStr = item.created_at ? new Date(item.created_at).toLocaleString(undefined, {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      }) : '—';
+
+      let actionCell = '';
+      if (item.payment_status === 'PENDING_VERIFICATION') {
+        actionCell = `
+          <div class="d-flex gap-2 justify-content-center">
+            <button class="btn btn-sm btn-success btn-verify-action" data-id="${item.id}" data-action="approve" title="Approve Payment & Activate Broadband">
+              <i data-lucide="check" style="width: 14px; height: 14px;" class="me-1"></i>Approve
+            </button>
+            <button class="btn btn-sm btn-outline-danger btn-open-reject-modal" data-id="${item.id}" data-name="${item.name}" title="Reject Payment">
+              <i data-lucide="x" style="width: 14px; height: 14px;" class="me-1"></i>Reject
+            </button>
+          </div>
+        `;
+      } else if (item.payment_status === 'REJECTED') {
+        actionCell = `
+          <div class="text-center">
+            <span class="badge bg-danger-subtle text-danger" title="${item.payment_rejection_reason || 'Rejected'}">
+              Reason: ${(item.payment_rejection_reason || 'Screenshot rejected').slice(0, 25)}...
+            </span>
+          </div>
+        `;
+      } else {
+        actionCell = `
+          <div class="text-center text-success small fw-semibold">
+            <i data-lucide="check-check" style="width: 14px; height: 14px;" class="me-1"></i>Verified
+          </div>
+        `;
+      }
+
+      const row = document.createElement('tr');
+      row.innerHTML = `
+        <td>
+          <span class="badge font-monospace bg-body-secondary text-primary border px-2 py-1">${paymentId}</span>
+        </td>
+        <td>
+          <div class="fw-bold">${item.name}</div>
+          <div class="small text-muted font-monospace">${item.mobile} • ${item.email || ''}</div>
+        </td>
+        <td>
+          ${hostelBadge}
+          ${roomDetail}
+        </td>
+        <td>
+          <span class="fw-bold text-success fs-6">₹${item.payment_amount || 180}</span>
+        </td>
+        <td class="small text-muted">${dateStr}</td>
+        <td>${proofCell}</td>
+        <td>${statusBadge}</td>
+        <td>${actionCell}</td>
+      `;
+      paymentVerificationTableBody.appendChild(row);
+    });
+
+    // Attach row events
+    paymentVerificationTableBody.querySelectorAll('.action-view-screenshot-btn').forEach(btn => {
+      btn.addEventListener('click', () => openScreenshotModal(btn.dataset.url));
+    });
+
+    paymentVerificationTableBody.querySelectorAll('.btn-verify-action').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.id;
+        const action = btn.dataset.action;
+        processPaymentVerification(id, action);
+      });
+    });
+
+    paymentVerificationTableBody.querySelectorAll('.btn-open-reject-modal').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.id;
+        const rejectStudentId = document.getElementById('rejectStudentId');
+        const rejectPaymentReason = document.getElementById('rejectPaymentReason');
+        if (rejectStudentId) rejectStudentId.value = id;
+        if (rejectPaymentReason) rejectPaymentReason.value = '';
+        if (rejectPaymentModal) rejectPaymentModal.show();
+      });
+    });
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  async function processPaymentVerification(id, action, rejection_reason = '') {
+    toggleSpinner(true);
+    try {
+      const response = await fetch(`${API_BASE}/students/${id}/verify-payment`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ action, rejection_reason })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Payment verification failed.');
+
+      showToast(data.message || `Payment ${action}d successfully.`);
+      fetchPaymentVerifications();
+      loadDashboardData();
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      toggleSpinner(false);
+    }
+  }
+
+  // Reject Payment Confirmation Button
+  const btnConfirmRejectPayment = document.getElementById('btnConfirmRejectPayment');
+  if (btnConfirmRejectPayment) {
+    btnConfirmRejectPayment.addEventListener('click', () => {
+      const studentId = document.getElementById('rejectStudentId') ? document.getElementById('rejectStudentId').value : null;
+      const reason = document.getElementById('rejectPaymentReason') ? document.getElementById('rejectPaymentReason').value.trim() : '';
+      if (!reason) {
+        showToast('Please specify a rejection reason.', 'error');
+        return;
+      }
+      if (rejectPaymentModal) rejectPaymentModal.hide();
+      if (studentId) {
+        processPaymentVerification(studentId, 'reject', reason);
+      }
+    });
+  }
+
+  /* ==========================================
+     PAYMENT STATUS TRACKING & RE-UPLOAD FLOW
+     ========================================== */
+  const trackPaymentForm = document.getElementById('trackPaymentForm');
+  const trackPaymentQuery = document.getElementById('trackPaymentQuery');
+  const trackPaymentAlert = document.getElementById('trackPaymentAlert');
+  const trackPaymentResultContainer = document.getElementById('trackPaymentResultContainer');
+
+  if (trackPaymentForm) {
+    trackPaymentForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (trackPaymentAlert) trackPaymentAlert.classList.add('d-none');
+      if (trackPaymentResultContainer) trackPaymentResultContainer.classList.add('d-none');
+
+      const query = trackPaymentQuery ? trackPaymentQuery.value.trim() : '';
+      if (!query) {
+        if (trackPaymentAlert) {
+          trackPaymentAlert.textContent = 'Please enter your Payment ID, Mobile Number, or Roll Number.';
+          trackPaymentAlert.classList.remove('d-none');
+        }
+        return;
+      }
+
+      toggleSpinner(true);
+      try {
+        const response = await fetch(`${API_BASE}/students/payment-status/${encodeURIComponent(query)}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Payment status record not found.');
+
+        renderPaymentStatusCard(data);
+      } catch (err) {
+        if (trackPaymentAlert) {
+          trackPaymentAlert.textContent = err.message;
+          trackPaymentAlert.classList.remove('d-none');
+        }
+      } finally {
+        toggleSpinner(false);
+      }
+    });
+  }
+
+  function renderPaymentStatusCard(record) {
+    if (!trackPaymentResultContainer) return;
+
+    const hostelTitle = record.hostel_id === 'kapilash' ? 'Kapilash Chatrabash (Old Hostel)' : 'Mahima Chatrabash (New Hostel)';
+    const roomInfo = record.hostel_id === 'kapilash' && record.college_roll_no
+      ? `College Roll: <strong>${record.college_roll_no}</strong>`
+      : `Room: <strong>${record.room_number || 'N/A'}</strong> (${record.room_type || 'A'})`;
+
+    let payStatusBadge = '';
+    let payStatusAlert = '';
+    let showReupload = false;
+
+    if (record.payment_status === 'PENDING_VERIFICATION') {
+      payStatusBadge = '<span class="badge bg-warning-subtle text-warning border border-warning-subtle px-3 py-1 fs-6">PENDING_VERIFICATION</span>';
+      payStatusAlert = `
+        <div class="alert alert-warning small mt-3 mb-0">
+          <i data-lucide="clock" class="me-1"></i>
+          Your payment screenshot has been submitted and is currently awaiting manual review by the server room admin. You will be activated once verified.
+        </div>
+      `;
+    } else if (record.payment_status === 'APPROVED' || record.payment_status === 'Paid') {
+      payStatusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1 fs-6">APPROVED / PAID</span>';
+      payStatusAlert = `
+        <div class="alert alert-success small mt-3 mb-0">
+          <i data-lucide="check-circle" class="me-1"></i>
+          Payment verified! Your device MAC addresses are active on the campus fiber network.
+        </div>
+      `;
+    } else if (record.payment_status === 'REJECTED') {
+      payStatusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1 fs-6">REJECTED</span>';
+      showReupload = true;
+      payStatusAlert = `
+        <div class="alert alert-danger small mt-3 mb-0">
+          <i data-lucide="alert-triangle" class="me-1"></i>
+          <strong>Payment Rejected:</strong> ${record.payment_rejection_reason || 'Screenshot illegible or transaction not found in bank statement.'}
+          <div class="mt-2">Please upload a valid payment proof screenshot below to submit for re-verification.</div>
+        </div>
+      `;
+    } else {
+      payStatusBadge = `<span class="badge bg-secondary-subtle text-secondary px-3 py-1 fs-6">${record.payment_status || 'Unpaid'}</span>`;
+    }
+
+    let broadbandBadge = '';
+    if (record.status === 'Accepted') {
+      broadbandBadge = '<span class="badge bg-success">Active / Connected</span>';
+    } else if (record.status === 'Rejected') {
+      broadbandBadge = '<span class="badge bg-danger">Blocked</span>';
+    } else {
+      broadbandBadge = '<span class="badge bg-warning text-dark">Pending Activation</span>';
+    }
+
+    trackPaymentResultContainer.innerHTML = `
+      <div class="card border p-3 rounded-3" style="background: rgba(0,0,0,0.02); border-color: var(--card-border) !important;">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="small text-muted text-uppercase fw-bold" style="letter-spacing: 0.5px;">Payment Record</span>
+          ${payStatusBadge}
+        </div>
+
+        <div class="fs-5 fw-bold text-accent font-monospace mb-1">${record.payment_id || 'PN-PAY-XXXXXX'}</div>
+        <div class="fw-semibold fs-6 mb-1">${record.name}</div>
+        <div class="small text-muted mb-2">${hostelTitle} • ${roomInfo}</div>
+
+        <div class="row g-2 text-start small border-top pt-2 mt-1">
+          <div class="col-6">
+            <span class="text-muted d-block">Amount:</span>
+            <span class="fw-bold text-success">₹${record.payment_amount || 180}</span>
+          </div>
+          <div class="col-6">
+            <span class="text-muted d-block">Broadband Line:</span>
+            ${broadbandBadge}
+          </div>
+        </div>
+
+        ${payStatusAlert}
+
+        ${showReupload ? `
+          <div class="mt-3 p-3 border rounded-3 bg-body-tertiary">
+            <label class="form-label small fw-bold text-primary mb-1">
+              <i data-lucide="upload-cloud" class="me-1"></i> Re-upload Payment Proof Screenshot
+            </label>
+            <input type="file" class="form-control form-control-sm mb-2" id="reuploadScreenshotInput" accept="image/*">
+            <div id="reuploadAlert" class="alert alert-danger small d-none py-1 mb-2"></div>
+            <button type="button" class="btn btn-sm btn-accent w-100" id="btnSubmitReupload" data-id="${record.id}">
+              <i data-lucide="refresh-cw" class="me-1"></i> Submit New Proof
+            </button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    trackPaymentResultContainer.classList.remove('d-none');
+    if (window.lucide) lucide.createIcons();
+
+    // Wire reupload button if visible
+    const btnSubmitReupload = document.getElementById('btnSubmitReupload');
+    if (btnSubmitReupload) {
+      btnSubmitReupload.addEventListener('click', async () => {
+        const studentId = btnSubmitReupload.dataset.id;
+        const reuploadInput = document.getElementById('reuploadScreenshotInput');
+        const reuploadAlert = document.getElementById('reuploadAlert');
+        const file = reuploadInput ? reuploadInput.files[0] : null;
+
+        if (!file) {
+          if (reuploadAlert) {
+            reuploadAlert.textContent = 'Please select a screenshot file before submitting.';
+            reuploadAlert.classList.remove('d-none');
+          }
+          return;
+        }
+
+        btnSubmitReupload.disabled = true;
+        btnSubmitReupload.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Uploading...';
+        if (reuploadAlert) reuploadAlert.classList.add('d-none');
+
+        try {
+          // 1. Upload file
+          const formData = new FormData();
+          formData.append('file', file);
+          const uploadRes = await fetch(`${API_BASE}/students/upload`, {
+            method: 'POST',
+            body: formData
+          });
+          const uploadData = await uploadRes.json();
+          if (!uploadRes.ok) throw new Error(uploadData.message || 'Failed to upload screenshot.');
+
+          // 2. Submit re-upload
+          const reuploadRes = await fetch(`${API_BASE}/students/payment-reupload/${studentId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ screenshot_url: uploadData.url })
+          });
+          const reData = await reuploadRes.json();
+          if (!reuploadRes.ok) throw new Error(reData.message || 'Failed to submit re-uploaded screenshot.');
+
+          showToast('Payment screenshot re-uploaded! Status updated to PENDING_VERIFICATION.');
+          // Re-fetch status
+          const refreshRes = await fetch(`${API_BASE}/students/payment-status/${encodeURIComponent(record.payment_id || record.mobile)}`);
+          if (refreshRes.ok) {
+            const updatedDoc = await refreshRes.json();
+            renderPaymentStatusCard(updatedDoc);
+          }
+        } catch (err) {
+          if (reuploadAlert) {
+            reuploadAlert.textContent = err.message;
+            reuploadAlert.classList.remove('d-none');
+          }
+        } finally {
+          btnSubmitReupload.disabled = false;
+          btnSubmitReupload.innerHTML = '<i data-lucide="refresh-cw" class="me-1"></i> Submit New Proof';
+          if (window.lucide) lucide.createIcons();
+        }
+      });
+    }
+  }
+
+
 
   /* ==========================================
      INTERACTIVE VIDEO CONTROLS & SPEED TEST WIDGET

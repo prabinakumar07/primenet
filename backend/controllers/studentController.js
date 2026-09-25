@@ -1,4 +1,4 @@
-const { Student, Setting } = require('../database/db');
+const { Student, Setting, mongoose } = require('../database/db');
 const https = require('https');
 const http = require('http');
 const cloudinary = require('cloudinary').v2;
@@ -99,6 +99,16 @@ const sanitizeUrl = (str) => {
   return str.trim().replace(/[<>'"\s]/g, '');
 };
 
+// Helper to generate unique human-readable payment identifier (e.g. PN-PAY-7K3X9A)
+const generatePaymentId = () => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let rand = '';
+  for (let i = 0; i < 6; i++) {
+    rand += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return `PN-PAY-${rand}`;
+};
+
 // Helper to map Mongoose doc to plain JS object with 'id' property (unescapes urls if needed)
 const mapStudentDoc = (doc) => {
   let screenshot = doc.screenshot_url || '';
@@ -120,7 +130,12 @@ const mapStudentDoc = (doc) => {
     mac_address_2: doc.mac_address_2 || '',
     mac_address_3: doc.mac_address_3 || '',
     mac_address_4: doc.mac_address_4 || '',
+    payment_id: doc.payment_id || `PN-PAY-${doc._id.toString().slice(-6).toUpperCase()}`,
+    payment_amount: doc.payment_amount !== undefined ? doc.payment_amount : 180,
     payment_status: doc.payment_status || 'Unpaid',
+    payment_rejection_reason: doc.payment_rejection_reason || '',
+    payment_verified_at: doc.payment_verified_at || null,
+    payment_verified_by: doc.payment_verified_by || '',
     pay_later_date: doc.pay_later_date || null,
     screenshot_url: screenshot,
     status: doc.status,
@@ -267,6 +282,24 @@ exports.registerStudent = async (req, res) => {
       });
     }
 
+    // Resolve payment amount from settings/env
+    let paymentAmount = 180;
+    try {
+      const paySetting = await Setting.findOne({ key: 'payment_config' });
+      if (paySetting && paySetting.value && paySetting.value.amount) {
+        paymentAmount = Number(paySetting.value.amount);
+      } else if (process.env.PRIMENET_PAYMENT_AMOUNT) {
+        paymentAmount = Number(process.env.PRIMENET_PAYMENT_AMOUNT);
+      }
+    } catch (e) {
+      paymentAmount = 180;
+    }
+
+    const paymentId = generatePaymentId();
+    const initialPaymentStatus = cleanPaymentMethod === 'O' 
+      ? (screenshot_url ? 'PENDING_VERIFICATION' : 'Unpaid') 
+      : 'Unpaid';
+
     const student = new Student({
       name: cleanName,
       mobile: cleanMobile,
@@ -278,6 +311,9 @@ exports.registerStudent = async (req, res) => {
       mac_address: normalizedMac,
       screenshot_url: cleanPaymentMethod === 'O' ? sanitizeUrl(screenshot_url) : '',
       payment_method: cleanPaymentMethod,
+      payment_id: paymentId,
+      payment_amount: paymentAmount,
+      payment_status: initialPaymentStatus,
       status: 'Pending'
     });
 
@@ -310,8 +346,13 @@ exports.registerStudent = async (req, res) => {
     });
 
     return res.status(201).json({
-      message: 'Registration submitted successfully. Waiting for admin approval. A confirmation email has been sent to your inbox.',
-      studentId: student._id
+      message: initialPaymentStatus === 'PENDING_VERIFICATION'
+        ? `Registration & payment submitted! Your Payment ID is ${paymentId}. Waiting for manual admin verification.`
+        : 'Registration submitted successfully. Waiting for admin approval. A confirmation email has been sent to your inbox.',
+      studentId: student._id,
+      payment_id: paymentId,
+      payment_status: initialPaymentStatus,
+      payment_amount: paymentAmount
     });
   } catch (err) {
     console.error('Error inserting student registration:', err.message);
@@ -1064,39 +1105,49 @@ const uploadToCloudinaryLarge = (filePath, options) => {
   });
 };
 
-// 14. File Upload (Cloudinary Only)
+// 14. File Upload (Cloudinary with Local Storage Fallback)
 exports.uploadFile = async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ message: 'No file uploaded.' });
   }
 
   const tempFilePath = req.file.path;
+  const originalExt = path.extname(req.file.originalname) || '.png';
+  const localFileName = `screenshot_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${originalExt}`;
+  const localUploadDir = path.join(__dirname, '../uploads');
+  fs.mkdirSync(localUploadDir, { recursive: true });
+  const localDestination = path.join(localUploadDir, localFileName);
 
-  try {
-    // Check if Cloudinary is configured
-    if (!isCloudinaryConfigured) {
+  // If Cloudinary is configured, try Cloudinary first
+  if (isCloudinaryConfigured) {
+    try {
+      const result = await uploadToCloudinaryLarge(tempFilePath, {
+        folder: 'primenet',
+        resource_type: 'auto'
+      });
       if (fs.existsSync(tempFilePath)) {
-        fs.unlinkSync(tempFilePath);
+        try { fs.unlinkSync(tempFilePath); } catch (e) {}
       }
-      return res.status(500).json({ message: 'Server error: Cloudinary environment variables are not configured.' });
+      return res.status(200).json({ url: result.secure_url });
+    } catch (err) {
+      console.warn('Cloudinary upload failed, falling back to local storage:', err.message);
     }
+  }
 
-    const result = await uploadToCloudinaryLarge(tempFilePath, {
-      folder: 'primenet',
-      resource_type: 'auto'
-    });
-    
-    // Delete local temp file
-    if (fs.existsSync(tempFilePath)) {
-      fs.unlinkSync(tempFilePath);
-    }
-    return res.status(200).json({ url: result.secure_url });
-  } catch (err) {
-    console.error('File upload error:', err.message);
+  // Graceful local storage fallback
+  try {
+    fs.copyFileSync(tempFilePath, localDestination);
     if (fs.existsSync(tempFilePath)) {
       try { fs.unlinkSync(tempFilePath); } catch (e) {}
     }
-    return res.status(500).json({ message: 'Failed to upload file to Cloudinary.' });
+    const publicUrl = `/uploads/${localFileName}`;
+    return res.status(200).json({ url: publicUrl });
+  } catch (err) {
+    console.error('Local file storage error:', err.message);
+    if (fs.existsSync(tempFilePath)) {
+      try { fs.unlinkSync(tempFilePath); } catch (e) {}
+    }
+    return res.status(500).json({ message: 'Failed to upload screenshot.' });
   }
 };
 
@@ -1281,5 +1332,227 @@ exports.downloadFileProxy = (req, res) => {
   };
 
   fetchAndPipe(fileUrl);
+};
+
+// 20. Get Payment Configuration (Public)
+exports.getPaymentConfig = async (req, res) => {
+  try {
+    const setting = await Setting.findOne({ key: 'payment_config' });
+    const defaultUPI = process.env.PRIMENET_UPI_ID || '8260452263@okbizaxis';
+    const defaultAmount = Number(process.env.PRIMENET_PAYMENT_AMOUNT) || 180;
+
+    let config = {
+      upi_id: defaultUPI,
+      amount: defaultAmount,
+      payee_name: 'PRIMENET',
+      currency: 'INR',
+      qr_code_url: 'assets/payment_qr.png'
+    };
+
+    if (setting && setting.value) {
+      config = { ...config, ...setting.value };
+    }
+
+    // Standard upi://pay intent string
+    const upiIntent = `upi://pay?pa=${encodeURIComponent(config.upi_id)}&pn=${encodeURIComponent(config.payee_name)}&am=${config.amount}&cu=${config.currency}`;
+
+    return res.status(200).json({
+      ...config,
+      upi_intent: upiIntent
+    });
+  } catch (err) {
+    console.error('Error fetching payment config:', err.message);
+    return res.status(500).json({ message: 'Failed to retrieve payment configuration.' });
+  }
+};
+
+// 21. Look Up Payment Status (Public)
+exports.getPaymentStatus = async (req, res) => {
+  const { query } = req.params;
+  if (!query) {
+    return res.status(400).json({ message: 'Payment ID, Mobile number, or Student ID is required.' });
+  }
+
+  const cleanQuery = sanitizeInput(query).trim();
+  try {
+    const isObjectId = mongoose.Types.ObjectId.isValid(cleanQuery) && cleanQuery.length === 24;
+
+    const student = await Student.findOne({
+      $or: [
+        ...(isObjectId ? [{ _id: cleanQuery }] : []),
+        { payment_id: { $regex: new RegExp(`^${cleanQuery}$`, 'i') } },
+        { mobile: cleanQuery },
+        { college_roll_no: { $regex: new RegExp(`^${cleanQuery}$`, 'i') } }
+      ]
+    });
+
+    if (!student) {
+      return res.status(404).json({ message: 'No registration or payment record found matching the provided identifier.' });
+    }
+
+    return res.status(200).json({
+      id: student._id.toString(),
+      name: student.name,
+      mobile: student.mobile,
+      email: student.email,
+      hostel_id: student.hostel_id,
+      hostel_name: student.hostel_id === 'mahima' ? 'Mahima Chatrabash (New Hostel)' : 'Kapilash Chatrabash (Old Hostel)',
+      room_number: student.room_number,
+      room_type: student.room_type || '',
+      college_roll_no: student.college_roll_no || '',
+      payment_id: student.payment_id || `PN-PAY-${student._id.toString().slice(-6).toUpperCase()}`,
+      payment_amount: student.payment_amount !== undefined ? student.payment_amount : 180,
+      payment_status: student.payment_status || 'Unpaid',
+      payment_method: student.payment_method || 'O',
+      screenshot_url: student.screenshot_url || '',
+      payment_rejection_reason: student.payment_rejection_reason || '',
+      payment_verified_at: student.payment_verified_at || null,
+      payment_verified_by: student.payment_verified_by || '',
+      status: student.status,
+      created_at: student.created_at
+    });
+  } catch (err) {
+    console.error('Error fetching payment status:', err.message);
+    return res.status(500).json({ message: 'Failed to look up payment status.' });
+  }
+};
+
+// 22. Re-upload Payment Proof for Rejected Payments (Public)
+exports.reuploadPaymentScreenshot = async (req, res) => {
+  const { id } = req.params;
+  const { screenshot_url } = req.body;
+
+  if (!screenshot_url) {
+    return res.status(400).json({ message: 'Screenshot URL is required.' });
+  }
+
+  const cleanQuery = sanitizeInput(id).trim();
+  const cleanUrl = sanitizeUrl(screenshot_url);
+
+  try {
+    const isObjectId = mongoose.Types.ObjectId.isValid(cleanQuery) && cleanQuery.length === 24;
+    const student = await Student.findOne({
+      $or: [
+        ...(isObjectId ? [{ _id: cleanQuery }] : []),
+        { payment_id: { $regex: new RegExp(`^${cleanQuery}$`, 'i') } }
+      ]
+    });
+
+    if (!student) {
+      return res.status(404).json({ message: 'Student registration record not found.' });
+    }
+
+    student.screenshot_url = cleanUrl;
+    student.payment_status = 'PENDING_VERIFICATION';
+    student.status = 'Pending';
+    student.payment_rejection_reason = '';
+    student.payment_verified_at = null;
+    student.payment_verified_by = '';
+    await student.save();
+
+    return res.status(200).json({
+      message: 'Payment proof re-submitted successfully. Status updated to PENDING_VERIFICATION.',
+      student: mapStudentDoc(student)
+    });
+  } catch (err) {
+    console.error('Error re-uploading payment screenshot:', err.message);
+    return res.status(500).json({ message: 'Failed to submit updated payment screenshot.' });
+  }
+};
+
+// 23. Get Payment Verifications (Admin only - scoped by hostel)
+exports.getPaymentVerifications = async (req, res) => {
+  try {
+    const scope = resolveHostelScope(req);
+    let filter = {
+      payment_method: 'O',
+      screenshot_url: { $exists: true, $ne: '' }
+    };
+
+    if (scope !== 'all') {
+      filter.hostel_id = scope;
+    }
+
+    const statusFilter = req.query.status;
+    if (statusFilter && statusFilter !== 'All') {
+      filter.payment_status = statusFilter;
+    }
+
+    const students = await Student.find(filter).sort({ created_at: -1 });
+    const mapped = students.map(mapStudentDoc);
+
+    // Prioritize PENDING_VERIFICATION first
+    mapped.sort((a, b) => {
+      if (a.payment_status === 'PENDING_VERIFICATION' && b.payment_status !== 'PENDING_VERIFICATION') return -1;
+      if (a.payment_status !== 'PENDING_VERIFICATION' && b.payment_status === 'PENDING_VERIFICATION') return 1;
+      return new Date(b.created_at) - new Date(a.created_at);
+    });
+
+    return res.status(200).json(mapped);
+  } catch (err) {
+    console.error('Error fetching payment verifications:', err.message);
+    return res.status(500).json({ message: 'Failed to retrieve payment verifications.' });
+  }
+};
+
+// 24. Verify Payment (Admin only - manual approve / reject)
+exports.verifyPayment = async (req, res) => {
+  const { id } = req.params;
+  const { action, reason } = req.body;
+
+  if (!action || !['APPROVE', 'REJECT'].includes(action)) {
+    return res.status(400).json({ message: 'Action must be either APPROVE or REJECT.' });
+  }
+
+  try {
+    const student = await Student.findById(id);
+    if (!student) {
+      return res.status(404).json({ message: 'Student registration record not found.' });
+    }
+
+    if (!canAccessStudent(req, student)) {
+      return res.status(403).json({ 
+        message: 'Forbidden: You do not have permission to manage students or payments in this hostel.' 
+      });
+    }
+
+    const adminUsername = req.user ? req.user.username : 'admin';
+
+    if (action === 'APPROVE') {
+      student.payment_status = 'APPROVED';
+      student.status = 'Accepted';
+      student.payment_verified_at = new Date();
+      student.payment_verified_by = adminUsername;
+      student.payment_rejection_reason = '';
+      await student.save();
+
+      // Trigger student approval confirmation email
+      const emailService = require('../utils/emailService');
+      emailService.sendStudentApprovalEmail(student).catch(e => {
+        console.error('[Approval Email Error]', e.message);
+      });
+
+      return res.status(200).json({
+        message: 'Payment approved successfully. Student registration marked as Accepted and connection activated.',
+        student: mapStudentDoc(student)
+      });
+    } else {
+      const cleanReason = sanitizeInput(reason || 'Payment verification failed. Screenshot does not match bank records.');
+      student.payment_status = 'REJECTED';
+      student.status = 'Rejected';
+      student.payment_rejection_reason = cleanReason;
+      student.payment_verified_at = new Date();
+      student.payment_verified_by = adminUsername;
+      await student.save();
+
+      return res.status(200).json({
+        message: 'Payment marked as REJECTED. Student registration marked as Rejected.',
+        student: mapStudentDoc(student)
+      });
+    }
+  } catch (err) {
+    console.error('Error verifying payment:', err.message);
+    return res.status(500).json({ message: 'Failed to process payment verification.' });
+  }
 };
 
