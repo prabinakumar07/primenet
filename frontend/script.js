@@ -18,18 +18,56 @@ document.addEventListener('DOMContentLoaded', () => {
   const adminLogoutBtn = document.getElementById('adminLogoutBtn');
   const btnDashboardLogout = document.getElementById('btnDashboardLogout');
   
+  // Safe Modal Helper (Gracefully handles bootstrap availability & fallback)
+  function createSafeModal(el) {
+    if (!el) return null;
+    if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+      return bootstrap.Modal.getOrCreateInstance(el);
+    }
+    return {
+      show: () => {
+        el.classList.add('show');
+        el.style.display = 'block';
+        el.removeAttribute('aria-hidden');
+        el.setAttribute('aria-modal', 'true');
+        document.body.classList.add('modal-open');
+        let backdrop = document.querySelector('.modal-backdrop');
+        if (!backdrop) {
+          backdrop = document.createElement('div');
+          backdrop.className = 'modal-backdrop fade show';
+          document.body.appendChild(backdrop);
+          backdrop.onclick = () => {
+            el.classList.remove('show');
+            el.style.display = 'none';
+            backdrop.remove();
+            document.body.classList.remove('modal-open');
+          };
+        }
+      },
+      hide: () => {
+        el.classList.remove('show');
+        el.style.display = 'none';
+        el.setAttribute('aria-hidden', 'true');
+        el.removeAttribute('aria-modal');
+        document.body.classList.remove('modal-open');
+        const backdrop = document.querySelector('.modal-backdrop');
+        if (backdrop) backdrop.remove();
+      }
+    };
+  }
+
   // Modals
   const registerModalEl = document.getElementById('registerModal');
   const loginModalEl = document.getElementById('loginModal');
   const editModalEl = document.getElementById('editModal');
   const deleteConfirmModalEl = document.getElementById('deleteConfirmModal');
   
-  const registerModal = new bootstrap.Modal(registerModalEl);
-  const loginModal = new bootstrap.Modal(loginModalEl);
-  const editModal = new bootstrap.Modal(editModalEl);
-  const deleteConfirmModal = new bootstrap.Modal(deleteConfirmModalEl);
+  const registerModal = createSafeModal(registerModalEl);
+  const loginModal = createSafeModal(loginModalEl);
+  const editModal = createSafeModal(editModalEl);
+  const deleteConfirmModal = createSafeModal(deleteConfirmModalEl);
   const screenshotViewModalEl = document.getElementById('screenshotViewModal');
-  const screenshotViewModal = new bootstrap.Modal(screenshotViewModalEl);
+  const screenshotViewModal = createSafeModal(screenshotViewModalEl);
   const screenshotViewImg = document.getElementById('screenshotViewImg');
   const screenshotSpinner = document.getElementById('screenshotSpinner');
   const screenshotError = document.getElementById('screenshotError');
@@ -37,11 +75,41 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Payment Modals
   const upiPaymentModalEl = document.getElementById('upiPaymentModal');
-  const upiPaymentModal = upiPaymentModalEl ? new bootstrap.Modal(upiPaymentModalEl) : null;
+  const upiPaymentModal = createSafeModal(upiPaymentModalEl);
   const paymentStatusModalEl = document.getElementById('paymentStatusModal');
-  const paymentStatusModal = paymentStatusModalEl ? new bootstrap.Modal(paymentStatusModalEl) : null;
+  const paymentStatusModal = createSafeModal(paymentStatusModalEl);
   const rejectPaymentModalEl = document.getElementById('rejectPaymentModal');
-  const rejectPaymentModal = rejectPaymentModalEl ? new bootstrap.Modal(rejectPaymentModalEl) : null;
+  const rejectPaymentModal = createSafeModal(rejectPaymentModalEl);
+
+  // Reliable Direct Click Handlers for "Get Connected" / "Get Connection"
+  function openRegisterModal() {
+    if (registerAlert) registerAlert.classList.add('d-none');
+    if (registerSuccessAlert) registerSuccessAlert.classList.add('d-none');
+    if (registerModal) registerModal.show();
+  }
+
+  document.querySelectorAll('#getConnectionNavBtn, #getConnectionHeroBtn, [data-bs-target="#registerModal"]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      openRegisterModal();
+    });
+  });
+
+  // Reliable Direct Click Handlers for "Track Payment"
+  function openPaymentStatusModal() {
+    const trackPaymentAlert = document.getElementById('trackPaymentAlert');
+    const trackPaymentResultContainer = document.getElementById('trackPaymentResultContainer');
+    if (trackPaymentAlert) trackPaymentAlert.classList.add('d-none');
+    if (trackPaymentResultContainer) trackPaymentResultContainer.classList.add('d-none');
+    if (paymentStatusModal) paymentStatusModal.show();
+  }
+
+  document.querySelectorAll('#btnTrackPaymentNav, [data-bs-target="#paymentStatusModal"]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      openPaymentStatusModal();
+    });
+  });
 
   // Payment System State
   let paymentConfig = {
@@ -67,7 +135,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // Toast
   const liveToast = document.getElementById('liveToast');
   const toastMessage = document.getElementById('toastMessage');
-  const toastBootstrap = bootstrap.Toast.getOrCreateInstance(liveToast);
+  const toastBootstrap = (typeof bootstrap !== 'undefined' && bootstrap.Toast && liveToast)
+    ? bootstrap.Toast.getOrCreateInstance(liveToast)
+    : { show: () => liveToast && liveToast.classList.add('show') };
+
 
   // Dashboard Controls
   const studentTableBody = document.getElementById('studentTableBody');
