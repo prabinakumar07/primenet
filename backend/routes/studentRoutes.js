@@ -7,6 +7,9 @@ const verifyToken = require('../middleware/auth');
 
 // Public routes
 router.post('/register', studentController.registerStudent);
+router.post('/lookup', studentController.lookupStudent);
+router.post('/recharge', studentController.rechargeStudent);
+router.get('/session-config', studentController.getSessionConfig);
 router.get('/speedtest-payload', studentController.getSpeedtestPayload);
 router.get('/speedtest-config', studentController.getSpeedtestConfig);
 router.get('/contact-config', studentController.getContactConfig);
@@ -28,6 +31,7 @@ router.get('/stats', verifyToken, studentController.getStats);
 router.get('/export-mac', verifyToken, studentController.exportAcceptedMac);
 router.get('/export-csv', verifyToken, studentController.exportCSV);
 router.put('/speedtest-config', verifyToken, studentController.updateSpeedtestConfig);
+router.put('/session-config', verifyToken, studentController.updateSessionConfig);
 router.put('/contact-config', verifyToken, studentController.updateContactConfig);
 router.get('/email-config', verifyToken, studentController.getEmailConfig);
 router.put('/email-config', verifyToken, studentController.updateEmailConfig);

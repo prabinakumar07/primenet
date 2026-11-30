@@ -57,15 +57,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const filterStatus = document.getElementById('filterStatus');
   const filterPaymentStatus = document.getElementById('filterPaymentStatus');
   const filterPaymentMethod = document.getElementById('filterPaymentMethod');
+  const filterCustomerType = document.getElementById('filterCustomerType');
   const sortFilter = document.getElementById('sortFilter');
   const btnClearFilters = document.getElementById('btnClearFilters');
   const btnExportMac = document.getElementById('btnExportMac');
   const btnExportCsv = document.getElementById('btnExportCsv');
   const btnToggleSpeedtest = document.getElementById('btnToggleSpeedtest');
+  const optCopyCurrentSessionStudents = document.getElementById('optCopyCurrentSessionStudents');
+  const optCopyCurrentSessionCombined = document.getElementById('optCopyCurrentSessionCombined');
   const optCopyStudents = document.getElementById('optCopyStudents');
   const optCopyNecessary = document.getElementById('optCopyNecessary');
   const optCopyGuest = document.getElementById('optCopyGuest');
   const optCopyCombined = document.getElementById('optCopyCombined');
+  const adminSessionSelector = document.getElementById('adminSessionSelector');
   const necessaryMacList = document.getElementById('necessaryMacList');
   const btnSaveNecessary = document.getElementById('btnSaveNecessary');
   const btnCopyAllNecessary = document.getElementById('btnCopyAllNecessary');
@@ -93,6 +97,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // Active Data State
   let allStudents = [];
   let deleteStudentIdTarget = null;
+  let activeSessionName = 'Dec 2026 - May 2027';
+  let previousSessionName = 'Jun 2026 - Nov 2026';
+  let currentSessionFilter = 'current';
   let speedTestEnabled = true;
   let currentHostelFilter = sessionStorage.getItem('adminHostelFilter') || 'all';
   let adminHostelAccess = sessionStorage.getItem('adminHostelAccess') || 'all';
@@ -490,7 +497,231 @@ document.addEventListener('DOMContentLoaded', () => {
     if (paymentInstructionsText) {
       paymentInstructionsText.textContent = 'Scan the QR code below using any UPI app to pay for your chosen plan (₹180 Normal / ₹350 Gaming), then upload the payment screenshot.';
     }
+
+    // Also reset Existing Customer recharge state & switch back to New Customer tab
+    switchCustomerTab('new');
+    const rechargeForm = document.getElementById('rechargeForm');
+    const rechargeLookupInput = document.getElementById('rechargeLookupInput');
+    if (rechargeForm) {
+      rechargeForm.reset();
+      rechargeForm.classList.add('d-none');
+      rechargeForm.classList.remove('was-validated');
+    }
+    if (rechargeLookupInput) rechargeLookupInput.value = '';
+    const btnRechargeSubmit = document.getElementById('btnRechargeSubmit');
+    if (btnRechargeSubmit) btnRechargeSubmit.disabled = false;
   });
+
+  // Fetch active session config on startup
+  async function fetchSessionConfig() {
+    try {
+      const res = await fetch(`${API_BASE}/students/session-config`);
+      if (res.ok) {
+        const cfg = await res.json();
+        if (cfg.current_session) activeSessionName = cfg.current_session;
+        if (cfg.previous_session) previousSessionName = cfg.previous_session;
+
+        const regSub = document.getElementById('regSessionSublabel');
+        if (regSub) regSub.textContent = `Session: ${activeSessionName}`;
+        const lblActive = document.getElementById('lblActiveSessionName');
+        if (lblActive) lblActive.textContent = activeSessionName;
+        const lblPrev = document.getElementById('lblPrevSessionName');
+        if (lblPrev) lblPrev.textContent = previousSessionName;
+        const copyHeader = document.getElementById('copySessionHeader');
+        if (copyHeader) copyHeader.textContent = `Next Session (${activeSessionName})`;
+        if (adminSessionSelector) {
+          const optCurrent = adminSessionSelector.querySelector('option[value="current"]');
+          const optPrev = adminSessionSelector.querySelector('option[value="previous"]');
+          if (optCurrent) optCurrent.textContent = `🚀 Next: ${activeSessionName}`;
+          if (optPrev) optPrev.textContent = `📦 Prev: ${previousSessionName}`;
+        }
+      }
+    } catch (e) {
+      console.error('Failed to fetch session config:', e);
+    }
+  }
+  fetchSessionConfig();
+
+  // New vs Existing Customer Tab Switching
+  const tabNewCustomer = document.getElementById('tabNewCustomer');
+  const tabExistingCustomer = document.getElementById('tabExistingCustomer');
+  const existingCustomerSection = document.getElementById('existingCustomerSection');
+
+  function switchCustomerTab(mode) {
+    registerAlert.classList.add('d-none');
+    registerSuccessAlert.classList.add('d-none');
+    if (mode === 'existing') {
+      if (tabNewCustomer) tabNewCustomer.classList.remove('active');
+      if (tabExistingCustomer) tabExistingCustomer.classList.add('active');
+      if (registerForm) registerForm.classList.add('d-none');
+      if (existingCustomerSection) existingCustomerSection.classList.remove('d-none');
+    } else {
+      if (tabNewCustomer) tabNewCustomer.classList.add('active');
+      if (tabExistingCustomer) tabExistingCustomer.classList.remove('active');
+      if (registerForm) registerForm.classList.remove('d-none');
+      if (existingCustomerSection) existingCustomerSection.classList.add('d-none');
+    }
+    if (window.lucide) lucide.createIcons();
+  }
+
+  if (tabNewCustomer) tabNewCustomer.addEventListener('click', () => switchCustomerTab('new'));
+  if (tabExistingCustomer) tabExistingCustomer.addEventListener('click', () => switchCustomerTab('existing'));
+
+  // Existing Customer Lookup
+  const btnLookupStudent = document.getElementById('btnLookupStudent');
+  const rechargeLookupInput = document.getElementById('rechargeLookupInput');
+  const rechargeForm = document.getElementById('rechargeForm');
+
+  async function handleStudentLookup() {
+    if (!rechargeLookupInput) return;
+    const identifier = rechargeLookupInput.value.trim();
+    registerAlert.classList.add('d-none');
+    registerSuccessAlert.classList.add('d-none');
+
+    if (!identifier) {
+      registerAlert.textContent = 'Please enter your registered Email ID or 10-digit Mobile Number.';
+      registerAlert.classList.remove('d-none');
+      return;
+    }
+
+    toggleSpinner(true);
+    try {
+      const res = await fetch(`${API_BASE}/students/lookup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (rechargeForm) rechargeForm.classList.add('d-none');
+        throw new Error(data.message || 'Student not found.');
+      }
+
+      const s = data.student;
+      document.getElementById('rechargeStudentId').value = s.id;
+      document.getElementById('rechargePreviewName').textContent = s.name;
+      document.getElementById('rechargePreviewContact').textContent = `${s.mobile} • ${s.email}`;
+      document.getElementById('rechargePreviewHostel').textContent = s.hostel_id === 'mahima' ? 'Mahima Chatrabash' : 'Kapilash Chatrabash';
+      document.getElementById('rechargePreviewPrevSession').textContent = `Last Session: ${s.current_session}`;
+      document.getElementById('rechargePreviewCount').textContent = `Recharge #${(s.recharge_count || 1) + 1}`;
+      document.getElementById('rechargeRoomNumber').value = s.room_number || '';
+      document.getElementById('rechargeMac').value = s.mac_address || '';
+
+      if (rechargeForm) rechargeForm.classList.remove('d-none');
+
+      const btnRechargeSubmit = document.getElementById('btnRechargeSubmit');
+      if (data.already_in_current_session) {
+        registerAlert.textContent = `You have already submitted a request for ${data.active_session} (Current Status: ${s.status}).`;
+        registerAlert.classList.remove('d-none');
+        if (btnRechargeSubmit) btnRechargeSubmit.disabled = true;
+      } else {
+        if (btnRechargeSubmit) btnRechargeSubmit.disabled = false;
+      }
+    } catch (err) {
+      registerAlert.textContent = err.message;
+      registerAlert.classList.remove('d-none');
+    } finally {
+      toggleSpinner(false);
+    }
+  }
+
+  if (btnLookupStudent) btnLookupStudent.addEventListener('click', handleStudentLookup);
+  if (rechargeLookupInput) {
+    rechargeLookupInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleStudentLookup();
+      }
+    });
+  }
+
+  // Dynamic payment method toggle for Recharge Form
+  const rechargePaymentMethod = document.getElementById('rechargePaymentMethod');
+  if (rechargePaymentMethod) {
+    rechargePaymentMethod.addEventListener('change', () => {
+      const val = rechargePaymentMethod.value;
+      const qrBox = document.getElementById('rechargeQrCodeContainer');
+      const ssBox = document.getElementById('rechargeScreenshotContainer');
+      const ssInput = document.getElementById('rechargeScreenshot');
+      if (val === 'C') {
+        if (qrBox) qrBox.classList.add('d-none');
+        if (ssBox) ssBox.classList.add('d-none');
+        if (ssInput) ssInput.removeAttribute('required');
+      } else {
+        if (qrBox) qrBox.classList.remove('d-none');
+        if (ssBox) ssBox.classList.remove('d-none');
+        if (ssInput) ssInput.setAttribute('required', '');
+      }
+    });
+  }
+
+  // Submit 6-Month Recharge Form
+  if (rechargeForm) {
+    rechargeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      registerAlert.classList.add('d-none');
+      registerSuccessAlert.classList.add('d-none');
+
+      const studentId = document.getElementById('rechargeStudentId').value;
+      const room_number = document.getElementById('rechargeRoomNumber').value.trim();
+      const mac_address = document.getElementById('rechargeMac').value.trim();
+      const payment_method = rechargePaymentMethod ? rechargePaymentMethod.value : '';
+      const screenshotFile = document.getElementById('rechargeScreenshot').files[0];
+
+      const errors = [];
+      if (!studentId) errors.push('Please fetch your student details first.');
+      if (!room_number) errors.push('Please enter your room number.');
+      if (!validateMacAddress(mac_address)) errors.push('Please enter a valid MAC address (e.g. AA:BB:CC:DD:EE:01).');
+      if (!payment_method) errors.push('Please select a payment method.');
+      if (payment_method === 'O' && !screenshotFile) errors.push('Please upload a payment screenshot.');
+
+      if (errors.length > 0) {
+        registerAlert.innerHTML = errors.join('<br>');
+        registerAlert.classList.remove('d-none');
+        return;
+      }
+
+      toggleSpinner(true);
+      try {
+        let screenshot_url = '';
+        if (payment_method === 'O') {
+          const formData = new FormData();
+          formData.append('file', screenshotFile);
+          const uploadRes = await fetch(`${API_BASE}/students/upload`, {
+            method: 'POST',
+            body: formData
+          });
+          const uploadData = await uploadRes.json();
+          if (!uploadRes.ok) throw new Error(uploadData.message || 'Failed to upload screenshot.');
+          screenshot_url = uploadData.url;
+        }
+
+        const res = await fetch(`${API_BASE}/students/recharge`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ studentId, payment_method, screenshot_url, room_number, mac_address })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'Recharge failed.');
+
+        registerSuccessAlert.textContent = data.message;
+        registerSuccessAlert.classList.remove('d-none');
+        rechargeForm.reset();
+        rechargeForm.classList.add('d-none');
+        if (rechargeLookupInput) rechargeLookupInput.value = '';
+
+        setTimeout(() => {
+          registerModal.hide();
+          registerSuccessAlert.classList.add('d-none');
+        }, 3000);
+      } catch (err) {
+        registerAlert.textContent = err.message;
+        registerAlert.classList.remove('d-none');
+      } finally {
+        toggleSpinner(false);
+      }
+    });
+  }
 
   // Dynamic payment method toggling for Student Registration Form
   const regPaymentMethod = document.getElementById('regPaymentMethod');
@@ -858,15 +1089,33 @@ document.addEventListener('DOMContentLoaded', () => {
   /* ==========================================
      ADMIN DASHBOARD DATA LOADING & RENDERING
      ========================================== */
+  function getResolvedSessionQueryValue() {
+    if (currentSessionFilter === 'current') return activeSessionName;
+    if (currentSessionFilter === 'previous') return previousSessionName;
+    return 'all';
+  }
+
+  if (adminSessionSelector) {
+    adminSessionSelector.addEventListener('change', () => {
+      currentSessionFilter = adminSessionSelector.value || 'all';
+      loadDashboardData();
+    });
+  }
+
   async function loadDashboardData() {
     toggleSpinner(true);
     try {
       const hostelParam = currentHostelFilter && currentHostelFilter !== 'all' 
         ? `?hostel=${encodeURIComponent(currentHostelFilter)}` 
         : '';
+      const sessionVal = getResolvedSessionQueryValue();
+      const statsParams = new URLSearchParams();
+      if (currentHostelFilter && currentHostelFilter !== 'all') statsParams.set('hostel', currentHostelFilter);
+      if (sessionVal && sessionVal !== 'all') statsParams.set('session', sessionVal);
+      const statsQuery = statsParams.toString() ? `?${statsParams.toString()}` : '';
 
       // 1. Fetch Stats
-      const statsRes = await fetch(`${API_BASE}/students/stats${hostelParam}`, {
+      const statsRes = await fetch(`${API_BASE}/students/stats${statsQuery}`, {
         headers: getAuthHeaders()
       });
       
@@ -913,6 +1162,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function renderStatsCards(stats) {
+    if (stats.activeSession) activeSessionName = stats.activeSession;
+    if (stats.previousSession) previousSessionName = stats.previousSession;
+
     statTotal.textContent = stats.total || 0;
     statPending.textContent = stats.pending || 0;
     statAccepted.textContent = stats.accepted || 0;
@@ -920,6 +1172,20 @@ document.addEventListener('DOMContentLoaded', () => {
     if (statTotalMacs) statTotalMacs.textContent = stats.totalMacs || 0;
     if (statActiveMacs) statActiveMacs.textContent = stats.activeMacs || 0;
     if (statBlockedMacs) statBlockedMacs.textContent = stats.blockedMacs || 0;
+
+    if (stats.sessionStats) {
+      const ss = stats.sessionStats;
+      const elTotal = document.getElementById('statCurrentSessionTotal');
+      const elNew = document.getElementById('statCurrentSessionNew');
+      const elRenewal = document.getElementById('statCurrentSessionRenewal');
+      const elActiveMacs = document.getElementById('statCurrentSessionActiveMacs');
+      const elPrevTotal = document.getElementById('statPrevSessionTotal');
+      if (elTotal) elTotal.textContent = ss.currentSessionTotal || 0;
+      if (elNew) elNew.textContent = ss.currentSessionNew || 0;
+      if (elRenewal) elRenewal.textContent = ss.currentSessionRenewal || 0;
+      if (elActiveMacs) elActiveMacs.textContent = ss.currentSessionActiveMacs || 0;
+      if (elPrevTotal) elPrevTotal.textContent = ss.previousSessionTotal || 0;
+    }
   }
 
   function renderRecentActivityList(recent) {
@@ -965,9 +1231,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const statusVal = filterStatus.value;
     const paymentStatusVal = filterPaymentStatus ? filterPaymentStatus.value : 'All';
     const paymentMethodVal = filterPaymentMethod ? filterPaymentMethod.value : 'All';
+    const customerTypeVal = filterCustomerType ? filterCustomerType.value : 'All';
     const sortVal = sortFilter ? sortFilter.value : 'newest';
 
     let filtered = allStudents.filter(student => {
+      // 0. Session Filter Match
+      const studentSess = student.current_session || previousSessionName;
+      let matchesSession = true;
+      if (currentSessionFilter === 'current') {
+        matchesSession = (studentSess === activeSessionName);
+      } else if (currentSessionFilter === 'previous') {
+        matchesSession = (studentSess !== activeSessionName);
+      }
+
       // 1. Search Query Match
       const matchesSearch = 
         student.name.toLowerCase().includes(searchVal) ||
@@ -989,7 +1265,11 @@ document.addEventListener('DOMContentLoaded', () => {
       // 4. Payment Method Match
       const matchesPaymentMethod = (paymentMethodVal === 'All') || (student.payment_method === paymentMethodVal);
 
-      return matchesSearch && matchesStatus && matchesPaymentStatus && matchesPaymentMethod;
+      // 5. Customer Type Match
+      const studentType = student.customer_type || 'new';
+      const matchesCustomerType = (customerTypeVal === 'All') || (studentType === customerTypeVal);
+
+      return matchesSession && matchesSearch && matchesStatus && matchesPaymentStatus && matchesPaymentMethod && matchesCustomerType;
     });
 
     // Sort Results
@@ -1079,14 +1359,36 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
       }
 
+      const isRenewal = student.customer_type === 'renewal' || (student.recharge_count && student.recharge_count >= 2);
+      const ordinalSuffix = (n) => {
+        if (n === 2) return '2nd';
+        if (n === 3) return '3rd';
+        return `${n}th`;
+      };
+      const customerTypeBadge = isRenewal
+        ? `<span class="badge-customer-renewal" title="Existing Customer Renewal"><i data-lucide="refresh-cw" style="width:11px;height:11px;"></i>Renewal (${ordinalSuffix(student.recharge_count || 2)} Time)</span>`
+        : `<span class="badge-customer-new" title="New Customer"><i data-lucide="user-plus" style="width:11px;height:11px;"></i>New</span>`;
+
+      const studentSess = student.current_session || previousSessionName;
+      const isCurrentSess = studentSess === activeSessionName;
+      const sessionBadge = isCurrentSess
+        ? `<span class="badge-session-active" title="Active Session">${studentSess}</span>`
+        : `<span class="badge-session-prev" title="Previous Session">${studentSess}</span>`;
+
       const row = document.createElement('tr');
       row.innerHTML = `
         <td>
           ${hostelBadge}
         </td>
         <td>
-          <div class="fw-bold text-light-contrast">${student.name}</div>
-          <div class="text-muted small" style="font-size: 0.75rem;">Reg: ${new Date(student.created_at).toLocaleDateString()} ${new Date(student.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+          <div class="d-flex flex-wrap align-items-center gap-1.5 mb-1">
+            <span class="fw-bold text-light-contrast">${student.name}</span>
+            ${customerTypeBadge}
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-1.5">
+            ${sessionBadge}
+            <span class="text-muted small" style="font-size: 0.72rem;">${new Date(student.created_at).toLocaleDateString()}</span>
+          </div>
           ${payLaterBadge}
         </td>
         <td>
@@ -1252,6 +1554,7 @@ document.addEventListener('DOMContentLoaded', () => {
   filterStatus.addEventListener('change', applyFilters);
   if (filterPaymentStatus) filterPaymentStatus.addEventListener('change', applyFilters);
   if (filterPaymentMethod) filterPaymentMethod.addEventListener('change', applyFilters);
+  if (filterCustomerType) filterCustomerType.addEventListener('change', applyFilters);
   if (sortFilter) sortFilter.addEventListener('change', applyFilters);
 
   btnClearFilters.addEventListener('click', () => {
@@ -1259,6 +1562,7 @@ document.addEventListener('DOMContentLoaded', () => {
     filterStatus.value = 'All';
     if (filterPaymentStatus) filterPaymentStatus.value = 'All';
     if (filterPaymentMethod) filterPaymentMethod.value = 'All';
+    if (filterCustomerType) filterCustomerType.value = 'All';
     if (sortFilter) sortFilter.value = 'newest';
     applyFilters();
   });
@@ -1517,14 +1821,38 @@ document.addEventListener('DOMContentLoaded', () => {
   /* ==========================================
      EXPORTS: TEXT MAC LIST & CSV DOWNLOADS
      ========================================== */
-  // Download accepted MAC list TXT
+  // Helper to extract all non-empty MACs from a list of students
+  function extractMacsFromStudents(studentsList) {
+    const macs = [];
+    studentsList.forEach(s => {
+      if (s.mac_address) macs.push(s.mac_address);
+      if (s.mac_address_2) macs.push(s.mac_address_2);
+      if (s.mac_address_3) macs.push(s.mac_address_3);
+      if (s.mac_address_4) macs.push(s.mac_address_4);
+    });
+    return macs;
+  }
+
+  function copyMacTextWithToast(text, successMsg) {
+    navigator.clipboard.writeText(text)
+      .then(() => showToast(successMsg))
+      .catch(err => {
+        console.error('Failed to copy MACs:', err);
+        showToast('Failed to copy MAC addresses.', 'error');
+      });
+  }
+
+  // Download accepted MAC list TXT (respects both Hostel & Session)
   btnExportMac.addEventListener('click', async () => {
     toggleSpinner(true);
     try {
-      const hostelParam = currentHostelFilter && currentHostelFilter !== 'all' 
-        ? `?hostel=${encodeURIComponent(currentHostelFilter)}` 
-        : '';
-      const response = await fetch(`${API_BASE}/students/export-mac${hostelParam}`, {
+      const params = new URLSearchParams();
+      if (currentHostelFilter && currentHostelFilter !== 'all') params.set('hostel', currentHostelFilter);
+      const sessionVal = getResolvedSessionQueryValue();
+      if (sessionVal && sessionVal !== 'all') params.set('session', sessionVal);
+      const queryStr = params.toString() ? `?${params.toString()}` : '';
+
+      const response = await fetch(`${API_BASE}/students/export-mac${queryStr}`, {
         method: 'GET',
         headers: getAuthHeaders()
       });
@@ -1532,11 +1860,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!response.ok) throw new Error('Failed to generate MAC export.');
 
       const text = await response.text();
-      const filename = currentHostelFilter && currentHostelFilter !== 'all'
-        ? `accepted_macs_${currentHostelFilter}.txt`
-        : 'accepted_mac_addresses.txt';
+      const hostelLabel = currentHostelFilter === 'all' ? 'all_hostels' : currentHostelFilter;
+      const sessionSlug = (sessionVal && sessionVal !== 'all') ? `_${sessionVal.replace(/[^a-zA-Z0-9]+/g, '_').toLowerCase()}` : '';
+      const filename = `accepted_macs_${hostelLabel}${sessionSlug}.txt`;
       triggerFileDownload(text, filename, 'text/plain');
-      showToast(`Accepted MAC list (${currentHostelFilter === 'all' ? 'All Hostels' : currentHostelFilter}) downloaded.`);
+      showToast(`Accepted MAC list (${currentHostelFilter === 'all' ? 'All Hostels' : currentHostelFilter} • ${sessionVal === 'all' ? 'All Sessions' : sessionVal}) downloaded.`);
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -1544,31 +1872,64 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Copy accepted student MACs
+  // Copy Next Session Accepted Student MACs (scoped to active Hostel)
+  if (optCopyCurrentSessionStudents) {
+    optCopyCurrentSessionStudents.addEventListener('click', (e) => {
+      e.preventDefault();
+      const sessionAccepted = allStudents.filter(
+        s => s.status === 'Accepted' && (s.current_session || previousSessionName) === activeSessionName
+      );
+      const macs = extractMacsFromStudents(sessionAccepted);
+      if (macs.length === 0) {
+        showToast(`No accepted MACs found for ${activeSessionName} in ${currentHostelFilter}.`, 'error');
+        return;
+      }
+      copyMacTextWithToast(
+        macs.join('\n'),
+        `Copied ${macs.length} MACs for ${activeSessionName} (${currentHostelFilter === 'all' ? 'All Hostels' : currentHostelFilter})!`
+      );
+    });
+  }
+
+  // Copy Next Session All Combined MACs (Session Students + Necessary + Guest)
+  if (optCopyCurrentSessionCombined) {
+    optCopyCurrentSessionCombined.addEventListener('click', (e) => {
+      e.preventDefault();
+      const sessionAccepted = allStudents.filter(
+        s => s.status === 'Accepted' && (s.current_session || previousSessionName) === activeSessionName
+      );
+      const studentMacs = extractMacsFromStudents(sessionAccepted);
+      const necessary = necessaryMacList.value.trim();
+      const guest = guestMacList.value.trim();
+
+      const parts = [];
+      if (studentMacs.length > 0) parts.push(studentMacs.join('\n'));
+      if (necessary) parts.push(necessary);
+      if (guest) parts.push(guest);
+
+      if (parts.length === 0) {
+        showToast(`No MAC addresses found for ${activeSessionName}.`, 'error');
+        return;
+      }
+      copyMacTextWithToast(
+        parts.join('\n'),
+        `Copied ${activeSessionName} Students (${studentMacs.length}) + Necessary + Guest MACs!`
+      );
+    });
+  }
+
+  // Copy accepted student MACs (All-time within hostel scope)
   optCopyStudents.addEventListener('click', (e) => {
     e.preventDefault();
     const acceptedStudents = allStudents.filter(s => s.status === 'Accepted');
-    const macs = [];
-    acceptedStudents.forEach(s => {
-      if (s.mac_address) macs.push(s.mac_address);
-      if (s.mac_address_2) macs.push(s.mac_address_2);
-      if (s.mac_address_3) macs.push(s.mac_address_3);
-      if (s.mac_address_4) macs.push(s.mac_address_4);
-    });
+    const macs = extractMacsFromStudents(acceptedStudents);
 
     if (macs.length === 0) {
       showToast('No accepted student MAC addresses to copy.', 'error');
       return;
     }
 
-    navigator.clipboard.writeText(macs.join('\n'))
-      .then(() => {
-        showToast('Accepted student MAC addresses copied to clipboard!');
-      })
-      .catch(err => {
-        console.error('Failed to copy student MACs:', err);
-        showToast('Failed to copy student MAC addresses.', 'error');
-      });
+    copyMacTextWithToast(macs.join('\n'), 'Accepted student MAC addresses copied to clipboard!');
   });
 
   // Copy Necessary MACs
@@ -1729,14 +2090,17 @@ document.addEventListener('DOMContentLoaded', () => {
       });
   });
 
-  // Download registrations CSV
+  // Download registrations CSV (respects Hostel & Session)
   btnExportCsv.addEventListener('click', async () => {
     toggleSpinner(true);
     try {
-      const hostelParam = currentHostelFilter && currentHostelFilter !== 'all' 
-        ? `?hostel=${encodeURIComponent(currentHostelFilter)}` 
-        : '';
-      const response = await fetch(`${API_BASE}/students/export-csv${hostelParam}`, {
+      const params = new URLSearchParams();
+      if (currentHostelFilter && currentHostelFilter !== 'all') params.set('hostel', currentHostelFilter);
+      const sessionVal = getResolvedSessionQueryValue();
+      if (sessionVal && sessionVal !== 'all') params.set('session', sessionVal);
+      const queryStr = params.toString() ? `?${params.toString()}` : '';
+
+      const response = await fetch(`${API_BASE}/students/export-csv${queryStr}`, {
         method: 'GET',
         headers: getAuthHeaders()
       });
@@ -1744,9 +2108,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!response.ok) throw new Error('Failed to generate CSV export.');
 
       const csv = await response.text();
-      const filename = currentHostelFilter && currentHostelFilter !== 'all'
-        ? `primenet_students_${currentHostelFilter}.csv`
-        : 'primenet_users_list.csv';
+      const hostelLabel = currentHostelFilter === 'all' ? 'all_hostels' : currentHostelFilter;
+      const sessionSlug = (sessionVal && sessionVal !== 'all') ? `_${sessionVal.replace(/[^a-zA-Z0-9]+/g, '_').toLowerCase()}` : '';
+      const filename = `primenet_students_${hostelLabel}${sessionSlug}.csv`;
       triggerFileDownload(csv, filename, 'text/csv');
       showToast(`CSV export (${currentHostelFilter === 'all' ? 'All Hostels' : currentHostelFilter}) downloaded successfully.`);
     } catch (err) {

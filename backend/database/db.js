@@ -42,10 +42,26 @@ const studentSchema = new mongoose.Schema({
   pay_later_date: { type: Date, default: null },
   status: { type: String, default: 'Pending', enum: ['Pending', 'Accepted', 'Rejected'] },
   payment_method: { type: String, default: 'O', enum: ['C', 'O'] },
+  current_session: { type: String, default: 'Jun 2026 - Nov 2026', trim: true, index: true },
+  customer_type: { type: String, default: 'new', enum: ['new', 'renewal'] },
+  recharge_count: { type: Number, default: 1 },
+  last_recharged_at: { type: Date, default: null },
+  recharge_history: [
+    {
+      session: { type: String, trim: true },
+      payment_method: { type: String, enum: ['C', 'O'], default: 'O' },
+      screenshot_url: { type: String, default: '' },
+      payment_status: { type: String, enum: ['Paid', 'Unpaid', 'Partially Paid'], default: 'Unpaid' },
+      status: { type: String, enum: ['Pending', 'Accepted', 'Rejected'], default: 'Pending' },
+      submitted_at: { type: Date, default: Date.now },
+      approved_at: { type: Date, default: null }
+    }
+  ],
   created_at: { type: Date, default: Date.now }
 });
 
 studentSchema.index({ hostel_id: 1, status: 1 });
+studentSchema.index({ hostel_id: 1, current_session: 1, status: 1 });
 studentSchema.index(
   { college_roll_no: 1 }, 
   { 
@@ -243,6 +259,39 @@ async function seedDefaultSettings() {
       });
       await newContact.save();
       console.log('Default contact settings seeded with social links.');
+    }
+
+    const existingSessionConfig = await Setting.findOne({ key: 'session_config' });
+    if (!existingSessionConfig) {
+      await new Setting({
+        key: 'session_config',
+        value: {
+          current_session: 'Dec 2026 - May 2027',
+          previous_session: 'Jun 2026 - Nov 2026'
+        }
+      }).save();
+      console.log('Default session_config seeded (Dec 2026 - May 2027).');
+    }
+
+    // Safe non-destructive backfill for students without current_session
+    const legacySessionResult = await Student.updateMany(
+      {
+        $or: [
+          { current_session: { $exists: false } },
+          { current_session: null },
+          { current_session: '' }
+        ]
+      },
+      {
+        $set: {
+          current_session: 'Jun 2026 - Nov 2026',
+          customer_type: 'new',
+          recharge_count: 1
+        }
+      }
+    );
+    if (legacySessionResult.modifiedCount > 0) {
+      console.log(`Tagged ${legacySessionResult.modifiedCount} existing students with previous session (Jun 2026 - Nov 2026).`);
     }
   } catch (err) {
     console.error('Error seeding default settings:', err.message);

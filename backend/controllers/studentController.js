@@ -69,6 +69,34 @@ const validateMobile = (mobile) => {
   return mobileRegex.test(mobile);
 };
 
+// Wisely clean mobile: remove whitespace/hyphens, strip +91/91, remove leading 0
+const cleanMobileInput = (mobile) => {
+  let raw = sanitizeInput(mobile || '').replace(/[\s\-()]/g, '');
+  if (raw.startsWith('+91')) raw = raw.substring(3);
+  else if (raw.length === 12 && raw.startsWith('91')) raw = raw.substring(2);
+  if (raw.startsWith('0')) raw = raw.replace(/^0+/, '');
+  return raw;
+};
+
+// Helper to get active & previous session config
+const getActiveSessionConfig = async () => {
+  try {
+    const setting = await Setting.findOne({ key: 'session_config' });
+    if (setting && setting.value && setting.value.current_session) {
+      return {
+        current_session: setting.value.current_session,
+        previous_session: setting.value.previous_session || 'Jun 2026 - Nov 2026'
+      };
+    }
+  } catch (e) {
+    console.error('[Session Config Error]', e.message);
+  }
+  return {
+    current_session: 'Dec 2026 - May 2027',
+    previous_session: 'Jun 2026 - Nov 2026'
+  };
+};
+
 // Helper to validate and normalize MAC Address
 const validateAndNormalizeMAC = (mac) => {
   const cleaned = mac.replace(/[:.-]/g, '').toUpperCase().trim();
@@ -125,7 +153,12 @@ const mapStudentDoc = (doc) => {
     screenshot_url: screenshot,
     status: doc.status,
     created_at: doc.created_at,
-    payment_method: doc.payment_method || 'O'
+    payment_method: doc.payment_method || 'O',
+    current_session: doc.current_session || 'Jun 2026 - Nov 2026',
+    customer_type: doc.customer_type || 'new',
+    recharge_count: doc.recharge_count || 1,
+    last_recharged_at: doc.last_recharged_at || null,
+    recharge_history: Array.isArray(doc.recharge_history) ? doc.recharge_history : []
   };
 };
 
@@ -181,12 +214,8 @@ exports.registerStudent = async (req, res) => {
   const cleanCollegeRollNo = sanitizeInput(college_roll_no || '').trim().toUpperCase();
   const cleanMac = sanitizeInput(mac_address);
 
-  // Wisely clean mobile: remove whitespace/hyphens, strip +91/91, remove leading 0
-  let rawMobile = sanitizeInput(mobile || '').replace(/[\s\-()]/g, '');
-  if (rawMobile.startsWith('+91')) rawMobile = rawMobile.substring(3);
-  else if (rawMobile.length === 12 && rawMobile.startsWith('91')) rawMobile = rawMobile.substring(2);
-  if (rawMobile.startsWith('0')) rawMobile = rawMobile.replace(/^0+/, '');
-  const cleanMobile = rawMobile;
+  // Wisely clean mobile
+  const cleanMobile = cleanMobileInput(mobile);
 
   // Validations
   if (!cleanHostelId || !['mahima', 'kapilash'].includes(cleanHostelId)) {
@@ -267,6 +296,9 @@ exports.registerStudent = async (req, res) => {
       });
     }
 
+    const sessionCfg = await getActiveSessionConfig();
+    const cleanScreenshotUrl = cleanPaymentMethod === 'O' ? sanitizeUrl(screenshot_url) : '';
+
     const student = new Student({
       name: cleanName,
       mobile: cleanMobile,
@@ -276,9 +308,22 @@ exports.registerStudent = async (req, res) => {
       room_type: cleanHostelId === 'kapilash' ? '' : cleanRoomType,
       college_roll_no: cleanHostelId === 'kapilash' ? cleanCollegeRollNo : '',
       mac_address: normalizedMac,
-      screenshot_url: cleanPaymentMethod === 'O' ? sanitizeUrl(screenshot_url) : '',
+      screenshot_url: cleanScreenshotUrl,
       payment_method: cleanPaymentMethod,
-      status: 'Pending'
+      status: 'Pending',
+      current_session: sessionCfg.current_session,
+      customer_type: 'new',
+      recharge_count: 1,
+      recharge_history: [
+        {
+          session: sessionCfg.current_session,
+          payment_method: cleanPaymentMethod,
+          screenshot_url: cleanScreenshotUrl,
+          payment_status: 'Unpaid',
+          status: 'Pending',
+          submitted_at: new Date()
+        }
+      ]
     });
 
     await student.save();
@@ -316,6 +361,228 @@ exports.registerStudent = async (req, res) => {
   } catch (err) {
     console.error('Error inserting student registration:', err.message);
     return res.status(500).json({ message: 'Failed to submit registration. Please try again.' });
+  }
+};
+
+// 1b. Lookup Existing Student by Email or Mobile Number (Public)
+exports.lookupStudent = async (req, res) => {
+  const { identifier } = req.body;
+  const rawInput = (identifier || '').toString().trim();
+
+  if (!rawInput) {
+    return res.status(400).json({ message: 'Please enter your registered Email ID or 10-digit Mobile Number.' });
+  }
+
+  try {
+    let query = null;
+    if (rawInput.includes('@')) {
+      const cleanEmail = sanitizeInput(rawInput).toLowerCase();
+      if (!validateEmail(cleanEmail)) {
+        return res.status(400).json({ message: 'Please enter a valid email address.' });
+      }
+      const escapedEmail = cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      query = { email: { $regex: new RegExp(`^${escapedEmail}$`, 'i') } };
+    } else {
+      const cleanMobile = cleanMobileInput(rawInput);
+      if (!validateMobile(cleanMobile)) {
+        return res.status(400).json({ message: 'Please enter a valid 10-digit mobile number or email address.' });
+      }
+      query = { mobile: cleanMobile };
+    }
+
+    const student = await Student.findOne(query).sort({ created_at: -1 });
+    if (!student) {
+      return res.status(404).json({
+        message: 'No existing student record found with this email or mobile number. Please register as a New Customer.'
+      });
+    }
+
+    const sessionCfg = await getActiveSessionConfig();
+    const mapped = mapStudentDoc(student);
+    const alreadyInCurrentSession =
+      mapped.current_session === sessionCfg.current_session &&
+      (mapped.status === 'Pending' || mapped.status === 'Accepted');
+
+    return res.status(200).json({
+      student: mapped,
+      active_session: sessionCfg.current_session,
+      previous_session: sessionCfg.previous_session,
+      already_in_current_session: alreadyInCurrentSession
+    });
+  } catch (err) {
+    console.error('Error looking up student:', err.message);
+    return res.status(500).json({ message: 'Failed to look up student details. Please try again.' });
+  }
+};
+
+// 1c. Submit 6-Month Recharge for Existing Student (Public)
+exports.rechargeStudent = async (req, res) => {
+  const { studentId, payment_method, screenshot_url, room_number, mac_address } = req.body;
+  const cleanPaymentMethod = payment_method === 'C' ? 'C' : 'O';
+
+  if (!studentId) {
+    return res.status(400).json({ message: 'Student ID is required. Please fetch your details first.' });
+  }
+
+  if (cleanPaymentMethod === 'O' && !screenshot_url) {
+    return res.status(400).json({ message: 'Please upload your payment screenshot for online recharge.' });
+  }
+
+  try {
+    const student = await Student.findById(studentId);
+    if (!student) {
+      return res.status(404).json({ message: 'Student record not found. Please look up your details again.' });
+    }
+
+    const sessionCfg = await getActiveSessionConfig();
+    const activeSession = sessionCfg.current_session;
+
+    if (student.current_session === activeSession && (student.status === 'Pending' || student.status === 'Accepted')) {
+      return res.status(400).json({
+        message: `You have already submitted a recharge for ${activeSession} (Status: ${student.status}).`
+      });
+    }
+
+    // Optional Room Number update
+    if (room_number && room_number.trim()) {
+      student.room_number = sanitizeInput(room_number);
+    }
+
+    // Optional MAC Address update (with duplicate check across other students)
+    if (mac_address && mac_address.trim()) {
+      const normalizedMac = validateAndNormalizeMAC(sanitizeInput(mac_address));
+      if (!normalizedMac) {
+        return res.status(400).json({ message: 'Invalid MAC address format. Example: AA:BB:CC:DD:EE:FF' });
+      }
+      if (normalizedMac !== student.mac_address) {
+        const dupMac = await Student.findOne({
+          _id: { $ne: student._id },
+          status: { $in: ['Pending', 'Accepted'] },
+          $or: [
+            { mac_address: normalizedMac },
+            { mac_address_2: normalizedMac },
+            { mac_address_3: normalizedMac },
+            { mac_address_4: normalizedMac }
+          ]
+        });
+        if (dupMac) {
+          return res.status(400).json({
+            message: 'This MAC address is already registered to another active student.'
+          });
+        }
+        student.mac_address = normalizedMac;
+      }
+    }
+
+    // Preserve previous session snapshot in recharge_history if history was empty
+    if (!Array.isArray(student.recharge_history)) {
+      student.recharge_history = [];
+    }
+    if (student.recharge_history.length === 0) {
+      student.recharge_history.push({
+        session: student.current_session || sessionCfg.previous_session,
+        payment_method: student.payment_method || 'O',
+        screenshot_url: student.screenshot_url || '',
+        payment_status: student.payment_status || 'Paid',
+        status: student.status || 'Accepted',
+        submitted_at: student.created_at || new Date(),
+        approved_at: student.status === 'Accepted' ? (student.created_at || new Date()) : null
+      });
+    }
+
+    const cleanScreenshotUrl = cleanPaymentMethod === 'O' ? sanitizeUrl(screenshot_url) : '';
+
+    // Append new recharge entry for the upcoming session
+    student.recharge_history.push({
+      session: activeSession,
+      payment_method: cleanPaymentMethod,
+      screenshot_url: cleanScreenshotUrl,
+      payment_status: 'Unpaid',
+      status: 'Pending',
+      submitted_at: new Date(),
+      approved_at: null
+    });
+
+    student.current_session = activeSession;
+    student.customer_type = 'renewal';
+    student.recharge_count = (student.recharge_count || 1) + 1;
+    student.payment_method = cleanPaymentMethod;
+    student.screenshot_url = cleanScreenshotUrl;
+    student.payment_status = 'Unpaid';
+    student.status = 'Pending';
+    student.last_recharged_at = new Date();
+
+    await student.save();
+
+    // Check if pending approvals exceed 8
+    try {
+      const pendingCount = await Student.countDocuments({ status: 'Pending' });
+      if (pendingCount > 8) {
+        const contactSetting = await Setting.findOne({ key: 'contact_info' });
+        const adminEmail = contactSetting && contactSetting.value && contactSetting.value.email
+          ? contactSetting.value.email
+          : 'support@primenet.local';
+        const emailService = require('../utils/emailService');
+        emailService.sendAdminAlertEmail(pendingCount, adminEmail).catch(e => {
+          console.error('[Email Alert Error]', e.message);
+        });
+      }
+    } catch (countErr) {
+      console.error('[Pending Count Check Error]', countErr.message);
+    }
+
+    // Trigger confirmation email asynchronously
+    const emailService = require('../utils/emailService');
+    emailService.sendStudentRegistrationEmail(student).catch(e => {
+      console.error('[Recharge Email Error]', e.message);
+    });
+
+    return res.status(200).json({
+      message: `Recharge for ${activeSession} submitted successfully! Waiting for admin approval.`,
+      studentId: student._id,
+      recharge_count: student.recharge_count
+    });
+  } catch (err) {
+    console.error('Error submitting student recharge:', err.message);
+    return res.status(500).json({ message: 'Failed to submit recharge. Please try again.' });
+  }
+};
+
+// 1d. Get & Update Session Config
+exports.getSessionConfig = async (req, res) => {
+  const sessionCfg = await getActiveSessionConfig();
+  return res.status(200).json(sessionCfg);
+};
+
+exports.updateSessionConfig = async (req, res) => {
+  const { current_session, previous_session } = req.body;
+  const cleanCurrent = sanitizeInput(current_session || '');
+  const cleanPrevious = sanitizeInput(previous_session || '');
+
+  if (!cleanCurrent) {
+    return res.status(400).json({ message: 'Current session label is required.' });
+  }
+
+  try {
+    const existing = await getActiveSessionConfig();
+    const updatedValue = {
+      current_session: cleanCurrent,
+      previous_session: cleanPrevious || existing.previous_session
+    };
+
+    await Setting.findOneAndUpdate(
+      { key: 'session_config' },
+      { value: updatedValue },
+      { upsert: true }
+    );
+
+    return res.status(200).json({
+      message: `Active session updated to ${cleanCurrent}.`,
+      ...updatedValue
+    });
+  } catch (err) {
+    console.error('Error updating session config:', err.message);
+    return res.status(500).json({ message: 'Failed to update session configuration.' });
   }
 };
 
@@ -360,6 +627,13 @@ exports.updateStatus = async (req, res) => {
 
     // 2. Perform update
     student.status = status;
+    if (Array.isArray(student.recharge_history) && student.recharge_history.length > 0) {
+      const latestEntry = student.recharge_history[student.recharge_history.length - 1];
+      latestEntry.status = status;
+      if (status === 'Accepted') {
+        latestEntry.approved_at = new Date();
+      }
+    }
     await student.save();
 
     // 3. If transitioning to Accepted, trigger confirmation email
@@ -693,18 +967,27 @@ exports.deleteStudent = async (req, res) => {
   }
 };
 
-// 6. Get stats (Admin only - scoped by hostel permission)
+// 6. Get stats (Admin only - scoped by hostel permission & optional session)
 exports.getStats = async (req, res) => {
   try {
     const scope = resolveHostelScope(req);
-    const filter = scope !== 'all' ? { hostel_id: scope } : {};
+    const sessionCfg = await getActiveSessionConfig();
+    const activeSession = sessionCfg.current_session;
+    const previousSession = sessionCfg.previous_session;
+
+    const baseFilter = scope !== 'all' ? { hostel_id: scope } : {};
+    const requestedSession = (req.query.session || 'all').trim();
+    const filter = (requestedSession && requestedSession !== 'all')
+      ? { ...baseFilter, current_session: requestedSession }
+      : baseFilter;
+
     const pendingFilter = { ...filter, status: 'Pending' };
     const acceptedFilter = { ...filter, status: 'Accepted' };
     const rejectedFilter = { ...filter, status: 'Rejected' };
     const roomAFilter = { ...filter, room_type: 'A' };
     const roomBFilter = { ...filter, room_type: 'B' };
 
-    const [total, pending, accepted, rejected, roomTypeA, roomTypeB, recent, scopedStudents] = await Promise.all([
+    const [total, pending, accepted, rejected, roomTypeA, roomTypeB, recent, scopedStudents, allHostelStudents] = await Promise.all([
       Student.countDocuments(filter),
       Student.countDocuments(pendingFilter),
       Student.countDocuments(acceptedFilter),
@@ -712,7 +995,8 @@ exports.getStats = async (req, res) => {
       Student.countDocuments(roomAFilter),
       Student.countDocuments(roomBFilter),
       Student.find(filter).sort({ _id: -1 }).limit(5),
-      Student.find(filter, 'mac_address mac_address_2 mac_address_3 mac_address_4 status')
+      Student.find(filter, 'mac_address mac_address_2 mac_address_3 mac_address_4 status current_session customer_type'),
+      Student.find(baseFilter, 'mac_address mac_address_2 mac_address_3 mac_address_4 status current_session customer_type')
     ]);
 
     let totalMacs = 0;
@@ -729,10 +1013,46 @@ exports.getStats = async (req, res) => {
       }
     });
 
+    // Distinct session breakdown for the selected hostel scope
+    let currentSessionTotal = 0;
+    let currentSessionAccepted = 0;
+    let currentSessionPending = 0;
+    let currentSessionNew = 0;
+    let currentSessionRenewal = 0;
+    let currentSessionActiveMacs = 0;
+    let previousSessionTotal = 0;
+    let previousSessionAccepted = 0;
+
+    allHostelStudents.forEach(s => {
+      const sess = s.current_session || previousSession;
+      const macCount = [s.mac_address, s.mac_address_2, s.mac_address_3, s.mac_address_4].filter(Boolean).length;
+      if (sess === activeSession) {
+        currentSessionTotal++;
+        if (s.status === 'Accepted') {
+          currentSessionAccepted++;
+          currentSessionActiveMacs += macCount;
+        } else if (s.status === 'Pending') {
+          currentSessionPending++;
+        }
+        if (s.customer_type === 'renewal') {
+          currentSessionRenewal++;
+        } else {
+          currentSessionNew++;
+        }
+      } else {
+        previousSessionTotal++;
+        if (s.status === 'Accepted') {
+          previousSessionAccepted++;
+        }
+      }
+    });
+
     const mappedRecent = recent.map(mapStudentDoc);
 
     return res.status(200).json({
       hostel: scope,
+      activeSession,
+      previousSession,
       total,
       pending,
       accepted,
@@ -742,6 +1062,16 @@ exports.getStats = async (req, res) => {
       totalMacs,
       activeMacs,
       blockedMacs,
+      sessionStats: {
+        currentSessionTotal,
+        currentSessionAccepted,
+        currentSessionPending,
+        currentSessionNew,
+        currentSessionRenewal,
+        currentSessionActiveMacs,
+        previousSessionTotal,
+        previousSessionAccepted
+      },
       recentRegistrations: mappedRecent
     });
   } catch (err) {
@@ -750,13 +1080,17 @@ exports.getStats = async (req, res) => {
   }
 };
 
-// 7. Export accepted MAC list as TXT (Admin only - scoped by hostel)
+// 7. Export accepted MAC list as TXT (Admin only - scoped by hostel & session)
 exports.exportAcceptedMac = async (req, res) => {
   try {
     const scope = resolveHostelScope(req);
+    const requestedSession = (req.query.session || 'all').trim();
     const filter = { status: 'Accepted' };
     if (scope !== 'all') {
       filter.hostel_id = scope;
+    }
+    if (requestedSession && requestedSession !== 'all') {
+      filter.current_session = requestedSession;
     }
 
     const students = await Student.find(filter, 'mac_address mac_address_2 mac_address_3 mac_address_4');
@@ -769,7 +1103,10 @@ exports.exportAcceptedMac = async (req, res) => {
     });
     const macList = macs.join('\r\n');
     
-    const filename = `accepted_macs_${scope}.txt`;
+    const sessionSlug = (requestedSession && requestedSession !== 'all')
+      ? `_${requestedSession.replace(/[^a-zA-Z0-9]+/g, '_').toLowerCase()}`
+      : '';
+    const filename = `accepted_macs_${scope}${sessionSlug}.txt`;
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Content-Type', 'text/plain');
     return res.status(200).send(macList);
@@ -779,16 +1116,20 @@ exports.exportAcceptedMac = async (req, res) => {
   }
 };
 
-// Extra: Export registrations as CSV (Admin only - scoped by hostel)
+// Extra: Export registrations as CSV (Admin only - scoped by hostel & session)
 exports.exportCSV = async (req, res) => {
   try {
     const scope = resolveHostelScope(req);
+    const requestedSession = (req.query.session || 'all').trim();
     const filter = scope !== 'all' ? { hostel_id: scope } : {};
+    if (requestedSession && requestedSession !== 'all') {
+      filter.current_session = requestedSession;
+    }
     const students = await Student.find(filter);
     const mapped = students.map(mapStudentDoc);
     const sorted = sortStudentsArray(mapped);
 
-    const headers = 'Hostel,Name,College Roll No,Mobile Number,Email,Room Number,Room Type,Payment Method,MAC Address,MAC Address 2,MAC Address 3,MAC Address 4,Payment Status,Status,Pay Later Date,Registration Date';
+    const headers = 'Hostel,Session,Customer Type,Recharge Count,Name,College Roll No,Mobile Number,Email,Room Number,Room Type,Payment Method,MAC Address,MAC Address 2,MAC Address 3,MAC Address 4,Payment Status,Status,Pay Later Date,Registration Date';
     const csvRows = sorted.map(r => {
       const escapeCsv = (val) => {
         if (val === null || val === undefined) return '';
@@ -800,6 +1141,9 @@ exports.exportCSV = async (req, res) => {
       };
       return [
         escapeCsv(r.hostel_name),
+        escapeCsv(r.current_session),
+        escapeCsv(r.customer_type === 'renewal' ? 'Existing / Renewal' : 'New Customer'),
+        escapeCsv(r.recharge_count || 1),
         escapeCsv(r.name),
         escapeCsv(r.college_roll_no || 'N/A'),
         escapeCsv(r.mobile),
@@ -820,7 +1164,10 @@ exports.exportCSV = async (req, res) => {
 
     const csvContent = [headers, ...csvRows].join('\r\n');
 
-    const filename = `primenet_users_${scope}.csv`;
+    const sessionSlug = (requestedSession && requestedSession !== 'all')
+      ? `_${requestedSession.replace(/[^a-zA-Z0-9]+/g, '_').toLowerCase()}`
+      : '';
+    const filename = `primenet_users_${scope}${sessionSlug}.csv`;
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Content-Type', 'text/csv');
     return res.status(200).send(csvContent);

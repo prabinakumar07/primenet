@@ -788,11 +788,16 @@
               <i data-lucide="copy" class="me-1"></i> Copy MACs
             </button>
             <ul class="dropdown-menu dropdown-menu-glass shadow" aria-labelledby="btnCopyAllMacDropdown">
-              <li><a class="dropdown-item" href="#" id="optCopyStudents"><i data-lucide="graduation-cap" class="me-2 text-primary"></i>Student MACs</a></li>
+              <li class="dropdown-header small text-primary fw-bold" id="copySessionHeader">Next Session (Dec 2026 - May 2027)</li>
+              <li><a class="dropdown-item fw-semibold" href="#" id="optCopyCurrentSessionStudents"><i data-lucide="calendar-check" class="me-2 text-success"></i>Next Session Student MACs</a></li>
+              <li><a class="dropdown-item fw-semibold" href="#" id="optCopyCurrentSessionCombined"><i data-lucide="layers" class="me-2 text-primary"></i>Next Session All Combined</a></li>
+              <li><hr class="dropdown-divider"></li>
+              <li class="dropdown-header small text-muted fw-bold">All / Other MACs</li>
+              <li><a class="dropdown-item" href="#" id="optCopyStudents"><i data-lucide="graduation-cap" class="me-2 text-primary"></i>All-Time Student MACs</a></li>
               <li><a class="dropdown-item" href="#" id="optCopyNecessary"><i data-lucide="server" class="me-2 text-info"></i>Necessary MACs</a></li>
               <li><a class="dropdown-item" href="#" id="optCopyGuest"><i data-lucide="users" class="me-2 text-success"></i>Guest MACs</a></li>
               <li><hr class="dropdown-divider"></li>
-              <li><a class="dropdown-item" href="#" id="optCopyCombined"><i data-lucide="layers" class="me-2 text-warning"></i>All Combined</a></li>
+              <li><a class="dropdown-item" href="#" id="optCopyCombined"><i data-lucide="layers" class="me-2 text-warning"></i>All Combined (All-Time)</a></li>
             </ul>
           </div>
           <button class="btn btn-accent btn-sm" id="btnExportCsv">
@@ -817,15 +822,42 @@
           </div>
         </div>
 
-        <div class="d-flex align-items-center gap-2" id="hostelSelectorWrapper">
-          <label for="adminHostelSelector" class="form-label small text-muted mb-0 fw-semibold text-nowrap d-none d-sm-inline">
-            <i data-lucide="filter" class="me-1"></i>Hostel View:
-          </label>
-          <select id="adminHostelSelector" class="form-select form-select-sm border-primary" style="min-width: 270px; font-weight: 600;">
-            <option value="all">🌐 All Hostels (Global View)</option>
-            <option value="mahima">🏢 Mahima Chatrabash (New Hostel)</option>
-            <option value="kapilash">🏛️ Kapilash Chatrabash (Old Hostel)</option>
-          </select>
+        <div class="d-flex flex-wrap align-items-center gap-3" id="hostelSelectorWrapper">
+          <div class="d-flex align-items-center gap-2">
+            <label for="adminHostelSelector" class="form-label small text-muted mb-0 fw-semibold text-nowrap d-none d-sm-inline">
+              <i data-lucide="building-2" class="me-1"></i>Hostel:
+            </label>
+            <select id="adminHostelSelector" class="form-select form-select-sm border-primary" style="min-width: 240px; font-weight: 600;">
+              <option value="all">🌐 All Hostels (Global View)</option>
+              <option value="mahima">🏢 Mahima Chatrabash (New Hostel)</option>
+              <option value="kapilash">🏛️ Kapilash Chatrabash (Old Hostel)</option>
+            </select>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <label for="adminSessionSelector" class="form-label small text-muted mb-0 fw-semibold text-nowrap d-none d-sm-inline">
+              <i data-lucide="calendar" class="me-1"></i>Session:
+            </label>
+            <select id="adminSessionSelector" class="form-select form-select-sm border-info" style="min-width: 230px; font-weight: 600;">
+              <option value="current">🚀 Next: Dec 2026 - May 2027</option>
+              <option value="previous">📦 Prev: Jun 2026 - Nov 2026</option>
+              <option value="all">📅 All Sessions</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- SESSION BREAKDOWN BANNER (Distinct per Hostel & Session) -->
+      <div class="glass-card p-3 mb-4 text-start d-flex flex-wrap justify-content-between align-items-center gap-3" id="sessionBreakdownBar">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5" id="badgeCurrentSessionSummary">
+            <i data-lucide="sparkles" class="me-1" style="width:13px;height:13px;"></i>Next Session (<span id="lblActiveSessionName">Dec 2026 - May 2027</span>): <strong id="statCurrentSessionTotal">0</strong> (<span id="statCurrentSessionNew">0</span> New · <span id="statCurrentSessionRenewal">0</span> Renewal)
+          </span>
+          <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2.5 py-1.5" id="badgePrevSessionSummary">
+            <i data-lucide="history" class="me-1" style="width:13px;height:13px;"></i>Previous Session (<span id="lblPrevSessionName">Jun 2026 - Nov 2026</span>): <strong id="statPrevSessionTotal">0</strong>
+          </span>
+        </div>
+        <div class="small text-muted fw-semibold">
+          <i data-lucide="cpu" class="me-1 text-success" style="width:14px;height:14px;"></i>Next Session Active MACs: <strong class="text-success" id="statCurrentSessionActiveMacs">0</strong>
         </div>
       </div>
 
@@ -893,6 +925,14 @@
             <input type="text" class="form-control" id="searchBar" placeholder="Search by name, room, MAC...">
           </div>
           <div class="col-sm-6 col-md-2">
+            <label class="form-label small text-muted">Customer Type</label>
+            <select class="form-select" id="filterCustomerType">
+              <option value="All">All Customers</option>
+              <option value="new">New Customer</option>
+              <option value="renewal">Existing / Renewal (2nd+)</option>
+            </select>
+          </div>
+          <div class="col-sm-6 col-md-2">
             <label class="form-label small text-muted">Sort By</label>
             <select class="form-select" id="sortFilter">
               <option value="newest">Newest First</option>
@@ -913,15 +953,6 @@
             </select>
           </div>
           <div class="col-sm-6 col-md-2">
-            <label class="form-label small text-muted">Payment Status</label>
-            <select class="form-select" id="filterPaymentStatus">
-              <option value="All">All Payments</option>
-              <option value="Paid">Paid</option>
-              <option value="Unpaid">Unpaid</option>
-              <option value="Partially Paid">Partially Paid</option>
-            </select>
-          </div>
-          <div class="col-sm-6 col-md-2">
             <label class="form-label small text-muted">Payment Method</label>
             <select class="form-select" id="filterPaymentMethod">
               <option value="All">All Methods</option>
@@ -933,6 +964,14 @@
             <button class="btn btn-outline-primary" id="btnClearFilters" title="Clear Filters">
               <i data-lucide="rotate-ccw"></i>
             </button>
+          </div>
+          <div class="col-12 d-none">
+            <select class="form-select" id="filterPaymentStatus">
+              <option value="All">All Payments</option>
+              <option value="Paid">Paid</option>
+              <option value="Unpaid">Unpaid</option>
+              <option value="Partially Paid">Partially Paid</option>
+            </select>
           </div>
         </div>
       </div>
@@ -1117,12 +1156,100 @@
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content glass-card text-start">
         <div class="modal-header border-0 pb-0">
-          <h5 class="modal-title fs-4 fw-bold" id="registerModalLabel">Get Connection Request</h5>
+          <div>
+            <h5 class="modal-title fs-4 fw-bold" id="registerModalLabel">Get Connection Request</h5>
+            <div class="small text-primary fw-semibold" id="regSessionSublabel">Session: Dec 2026 - May 2027</div>
+          </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body py-4">
           <div class="alert alert-danger d-none" id="registerAlert" role="alert"></div>
           <div class="alert alert-success d-none" id="registerSuccessAlert" role="alert"></div>
+
+          <!-- Customer Type Segmented Toggle -->
+          <div class="customer-type-tabs mb-4" role="tablist">
+            <button type="button" class="customer-tab-btn active" id="tabNewCustomer" data-mode="new">
+              <i data-lucide="user-plus" class="me-1" style="width:16px;height:16px;"></i> New Customer
+            </button>
+            <button type="button" class="customer-tab-btn" id="tabExistingCustomer" data-mode="existing">
+              <i data-lucide="refresh-cw" class="me-1" style="width:16px;height:16px;"></i> Existing Customer (Recharge)
+            </button>
+          </div>
+
+          <!-- EXISTING CUSTOMER RECHARGE SECTION -->
+          <div id="existingCustomerSection" class="d-none">
+            <p class="small text-muted mb-3">Already registered in a previous session? Enter your registered <strong>Email ID</strong> or <strong>Mobile Number</strong> to fetch your profile and recharge for the next 6 months.</p>
+            <div class="input-group mb-3">
+              <input type="text" class="form-control" id="rechargeLookupInput" placeholder="Enter Email ID or 10-digit Mobile No">
+              <button class="btn btn-primary fw-semibold" type="button" id="btnLookupStudent">
+                <i data-lucide="search" class="me-1" style="width:15px;height:15px;"></i> Fetch Details
+              </button>
+            </div>
+
+            <!-- Profile Preview & Recharge Form -->
+            <form id="rechargeForm" class="d-none" novalidate>
+              <input type="hidden" id="rechargeStudentId">
+              <div class="p-3 rounded-3 border mb-3" style="background: rgba(99, 102, 241, 0.06); border-color: rgba(99, 102, 241, 0.25) !important;">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                  <div>
+                    <h6 class="fw-bold mb-0 text-light-contrast" id="rechargePreviewName">Student Name</h6>
+                    <div class="small text-muted" id="rechargePreviewContact">mobile • email</div>
+                  </div>
+                  <span class="badge bg-primary-subtle text-primary" id="rechargePreviewHostel">Mahima</span>
+                </div>
+                <div class="d-flex flex-wrap gap-2 small text-muted">
+                  <span id="rechargePreviewPrevSession">Prev: Jun 2026 - Nov 2026</span>
+                  <span>•</span>
+                  <span id="rechargePreviewCount" class="fw-semibold text-success">Recharge #2</span>
+                </div>
+              </div>
+
+              <div class="row g-2 mb-2">
+                <div class="col-md-5">
+                  <div class="contact-input-wrapper">
+                    <input type="text" id="rechargeRoomNumber" required placeholder="Room Number">
+                    <i data-lucide="door-closed"></i>
+                  </div>
+                </div>
+                <div class="col-md-7">
+                  <div class="contact-input-wrapper">
+                    <input type="text" id="rechargeMac" required placeholder="Device MAC Address">
+                    <i data-lucide="cpu"></i>
+                  </div>
+                </div>
+              </div>
+
+              <div class="contact-input-wrapper mb-3">
+                <select id="rechargePaymentMethod" required>
+                  <option value="" disabled selected>Select Payment Method</option>
+                  <option value="O">Online Payment</option>
+                  <option value="C">Cash Payment</option>
+                </select>
+                <i data-lucide="indian-rupee"></i>
+              </div>
+
+              <div id="rechargePaymentInstructionsBlock" class="mb-4 p-3 rounded-3 border" style="background: rgba(0, 0, 0, 0.02); border-color: var(--card-border) !important;">
+                <h6 class="fw-bold mb-2 text-primary"><i data-lucide="qr-code" class="me-2"></i>Pay for 6-Month Recharge</h6>
+                <p class="small text-muted mb-3">Scan the UPI QR code below using any UPI app (GPay, PhonePe, Paytm) to pay for your chosen plan (₹180 Normal / ₹350 Gaming), then upload the payment screenshot.</p>
+                <div class="text-center mb-3" id="rechargeQrCodeContainer">
+                  <img id="rechargeQrCode" src="assets/payment_qr.png" alt="Payment UPI QR Code" class="img-fluid rounded border shadow-sm p-1" style="max-height: 180px; display: block; margin: 0 auto 10px auto;">
+                  <a id="rechargeDownloadQrBtn" href="assets/payment_qr.png" download="payment_qr.png" class="btn btn-outline-primary btn-sm mt-1 px-3">
+                    <i data-lucide="download" class="me-1"></i> Download QR Code
+                  </a>
+                </div>
+                <div id="rechargeScreenshotContainer">
+                  <label for="rechargeScreenshot" class="form-label small fw-semibold text-muted">Upload Payment Screenshot *</label>
+                  <input type="file" class="form-control" id="rechargeScreenshot" accept="image/*" required>
+                </div>
+              </div>
+
+              <div class="d-grid">
+                <button type="submit" class="btn btn-accent btn-lg" id="btnRechargeSubmit">
+                  Submit 6-Month Recharge
+                </button>
+              </div>
+            </form>
+          </div>
 
           <form id="registerForm" novalidate>
             <div class="contact-input-wrapper mb-2">
