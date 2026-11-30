@@ -100,8 +100,8 @@
           </li>
         </ul>
 
-        <div class="d-flex align-items-center gap-2 gap-lg-3 ms-lg-4 mt-3 mt-lg-0">
-          <button class="theme-switch-btn" id="themeToggleBtn" aria-label="Toggle Dark/Light Mode" title="Switch Theme (Day/Night)">
+        <div class="d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center gap-2 gap-lg-3 ms-lg-4 mt-3 mt-lg-0">
+          <button class="theme-switch-btn d-none d-lg-inline-flex" id="themeToggleBtn" aria-label="Toggle Dark/Light Mode" title="Switch Theme (Day/Night)">
             <i data-lucide="sun" class="text-warning"></i>
           </button>
           <button class="btn btn-accent pulse-glow" id="getConnectionNavBtn" data-bs-toggle="modal" data-bs-target="#registerModal">
@@ -1238,15 +1238,53 @@
           <form id="registerForm" novalidate>
             <!-- Stepper for New Customer -->
             <div class="reg-stepper" id="regStepper">
-              <div class="reg-step-item active" data-step="1"><span class="reg-step-num">1</span><span>Personal</span></div>
+              <div class="reg-step-item active" data-step="1"><span class="reg-step-num">1</span><span>Contact</span></div>
               <div class="reg-step-divider"></div>
-              <div class="reg-step-item" data-step="2"><span class="reg-step-num">2</span><span>Device MAC</span></div>
+              <div class="reg-step-item" data-step="2"><span class="reg-step-num">2</span><span>Room Info</span></div>
               <div class="reg-step-divider"></div>
-              <div class="reg-step-item" data-step="3"><span class="reg-step-num">3</span><span>Payment</span></div>
+              <div class="reg-step-item" data-step="3"><span class="reg-step-num">3</span><span>MAC</span></div>
             </div>
 
-            <!-- STEP 1: Hostel & Personal Info -->
+            <!-- STEP 1: Number & Email Check -->
             <div id="regStep1">
+              <p class="small text-muted mb-3">Enter your mobile number and email address to get started.</p>
+              <div class="contact-input-wrapper">
+                <input type="tel" id="regMobile" required placeholder="10-Digit Mobile Number" pattern="\d{10}">
+                <i data-lucide="phone"></i>
+              </div>
+              <div class="contact-input-wrapper">
+                <input type="email" id="regEmail" required placeholder="Email Address">
+                <i data-lucide="mail"></i>
+              </div>
+
+              <!-- Existing Customer Transfer Prompt (shown if phone/email already registered) -->
+              <div id="regExistingTransferPrompt" class="d-none p-3 rounded-3 border mb-3" style="background: rgba(245, 158, 11, 0.1); border-color: rgba(245, 158, 11, 0.35) !important;">
+                <div class="d-flex align-items-start gap-2 mb-2">
+                  <i data-lucide="user-check" class="text-warning flex-shrink-0 mt-1" style="width:18px;height:18px;"></i>
+                  <div class="small">
+                    <div class="fw-bold text-light-contrast mb-1">Account Already Exists!</div>
+                    <div class="text-muted" id="regExistingTransferText">This phone number or email is already registered. Would you like to proceed as an Existing Customer for 6-Month Recharge?</div>
+                  </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                  <button type="button" class="btn btn-warning btn-sm fw-bold flex-grow-1" id="btnTransferToExisting">
+                    Yes, Proceed to Existing Customer <i data-lucide="arrow-right" class="ms-1" style="width:14px;height:14px;"></i>
+                  </button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm" id="btnCancelTransfer">
+                    Use Another
+                  </button>
+                </div>
+              </div>
+
+              <div class="d-grid mt-2">
+                <button type="button" class="btn btn-primary btn-lg" id="btnRegNext1">
+                  Check &amp; Next <i data-lucide="arrow-right" class="ms-1" style="width:18px;height:18px;"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- STEP 2: Hostel, Name, Room No & Room Type / Roll No -->
+            <div id="regStep2" class="d-none">
               <div class="contact-input-wrapper mb-2">
                 <select id="regHostel" required>
                   <option value="" disabled selected>Select Hostel *</option>
@@ -1259,21 +1297,6 @@
               <div class="contact-input-wrapper">
                 <input type="text" id="regName" required placeholder="Student Full Name">
                 <i data-lucide="user"></i>
-              </div>
-
-              <div class="row g-2">
-                <div class="col-md-6">
-                  <div class="contact-input-wrapper">
-                    <input type="tel" id="regMobile" required placeholder="Mobile Number" pattern="\d{10}">
-                    <i data-lucide="phone"></i>
-                  </div>
-                </div>
-                <div class="col-md-6">
-                  <div class="contact-input-wrapper">
-                    <input type="email" id="regEmail" required placeholder="Email ID">
-                    <i data-lucide="mail"></i>
-                  </div>
-                </div>
               </div>
 
               <div class="row g-2">
@@ -1303,21 +1326,24 @@
                 </div>
               </div>
 
-              <div class="d-grid mt-2">
-                <button type="button" class="btn btn-primary btn-lg" id="btnRegNext1">
+              <div class="d-flex gap-2 mt-2">
+                <button type="button" class="btn btn-outline-secondary btn-lg px-3" id="btnRegBack2">
+                  <i data-lucide="arrow-left" style="width:18px;height:18px;"></i> Back
+                </button>
+                <button type="button" class="btn btn-primary btn-lg flex-grow-1" id="btnRegNext2">
                   Next: Device MAC <i data-lucide="arrow-right" class="ms-1" style="width:18px;height:18px;"></i>
                 </button>
               </div>
             </div>
 
-            <!-- STEP 2: Device MAC Address -->
-            <div id="regStep2" class="d-none">
+            <!-- STEP 3: Device MAC Address -->
+            <div id="regStep3" class="d-none">
               <div class="p-2.5 rounded-3 border mb-3 d-flex justify-content-between align-items-center" style="background: rgba(99, 102, 241, 0.06); border-color: rgba(99, 102, 241, 0.25) !important;">
                 <div class="small">
-                  <strong class="text-light-contrast" id="regStep2SummaryName">Student</strong>
-                  <div class="text-muted" id="regStep2SummaryHostelRoom">Hostel • Room</div>
+                  <strong class="text-light-contrast" id="regStep3SummaryName">Student</strong>
+                  <div class="text-muted" id="regStep3SummaryHostelRoom">Hostel • Room</div>
                 </div>
-                <span class="badge bg-primary-subtle text-primary">Step 2 of 3</span>
+                <span class="badge bg-primary-subtle text-primary">Step 3 of 5</span>
               </div>
 
               <div class="contact-input-wrapper">
@@ -1329,10 +1355,10 @@
               </div>
 
               <div class="d-flex gap-2">
-                <button type="button" class="btn btn-outline-secondary btn-lg px-3" id="btnRegBack2">
+                <button type="button" class="btn btn-outline-secondary btn-lg px-3" id="btnRegBack3">
                   <i data-lucide="arrow-left" style="width:18px;height:18px;"></i> Back
                 </button>
-                <button type="button" class="btn btn-accent btn-lg flex-grow-1" id="btnRegNext2">
+                <button type="button" class="btn btn-accent btn-lg flex-grow-1" id="btnRegNext3">
                   Proceed to Payment <i data-lucide="shield-check" class="ms-1" style="width:18px;height:18px;"></i>
                 </button>
               </div>
@@ -1390,85 +1416,121 @@
             </div>
           </div>
 
-          <!-- Plan Selector (Popular 180 vs Gaming 350) -->
-          <label class="form-label small fw-bold text-muted mb-2">1. Choose 6-Month Plan</label>
-          <div class="pg-plan-grid mb-3">
-            <button type="button" class="pg-plan-card active" id="pgPlan180" data-plan="180">
-              <div class="d-flex justify-content-between align-items-center mb-1">
-                <span class="badge bg-primary-subtle text-primary" style="font-size: 0.65rem;">POPULAR</span>
-                <span class="fw-bold text-primary">₹180</span>
-              </div>
-              <div class="fw-bold small text-light-contrast">Normal Plan</div>
-              <div class="text-muted" style="font-size: 0.72rem;">6 Months · High Speed</div>
-            </button>
-            <button type="button" class="pg-plan-card gaming" id="pgPlan350" data-plan="350">
-              <div class="d-flex justify-content-between align-items-center mb-1">
-                <span class="badge bg-info-subtle text-info" style="font-size: 0.65rem;">GAMING</span>
-                <span class="fw-bold" style="color:#a78bfa;">₹350</span>
-              </div>
-              <div class="fw-bold small text-light-contrast">Gaming Plan</div>
-              <div class="text-muted" style="font-size: 0.72rem;">6 Months · Low Latency</div>
-            </button>
-          </div>
+          <!-- GATEWAY STEP A: Plan Selection & QR Payment -->
+          <div id="pgStepPay">
+            <!-- Plan Selector (Popular 180 default vs Gaming 350) -->
+            <label class="form-label small fw-bold text-muted mb-2">1. Choose 6-Month Plan</label>
+            <div class="pg-plan-grid mb-3">
+              <button type="button" class="pg-plan-card active" id="pgPlan180" data-plan="180">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="badge bg-primary-subtle text-primary" style="font-size: 0.65rem;">POPULAR</span>
+                  <span class="fw-bold text-primary">₹180</span>
+                </div>
+                <div class="fw-bold small text-light-contrast">Normal Plan</div>
+                <div class="text-muted" style="font-size: 0.72rem;">6 Months · High Speed</div>
+              </button>
+              <button type="button" class="pg-plan-card gaming" id="pgPlan350" data-plan="350">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="badge bg-info-subtle text-info" style="font-size: 0.65rem;">GAMING</span>
+                  <span class="fw-bold" style="color:#a78bfa;">₹350</span>
+                </div>
+                <div class="fw-bold small text-light-contrast">Gaming Plan</div>
+                <div class="text-muted" style="font-size: 0.72rem;">6 Months · Low Latency</div>
+              </button>
+            </div>
 
-          <!-- Payment Method -->
-          <div class="contact-input-wrapper mb-3">
-            <select id="pgPaymentMethod" required>
-              <option value="O" selected>Online UPI Payment (Scan QR)</option>
-              <option value="C">Cash Payment (Pay to Admin)</option>
-            </select>
-            <i data-lucide="indian-rupee"></i>
-          </div>
+            <!-- Gaming Plan Under-Development Notice -->
+            <div id="pgGamingNotice" class="alert alert-warning d-none small mb-3" role="alert">
+              <div class="fw-bold mb-1"><i data-lucide="wrench" class="me-1" style="width:14px;height:14px;"></i>Gaming Plan (₹350) Coming Soon</div>
+              PrimeNet Engineering team is working on it and it is not active completely yet. Once done we will inform you. Thank you! Please select the <strong>₹180 Popular Plan</strong> to continue.
+            </div>
 
-          <!-- PrimeNet Branded QR Container (Online) -->
-          <div id="pgOnlineSection">
-            <div class="primenet-qr-card mb-3">
-              <div class="primenet-qr-brand">
-                <span class="primenet-qr-brand-name">PrimeNet</span>
-                <span class="primenet-qr-amount-badge" id="pgQrAmountBadge">₹180</span>
+            <!-- Payment Method -->
+            <div class="contact-input-wrapper mb-3">
+              <select id="pgPaymentMethod" required>
+                <option value="O" selected>Online UPI Payment (Scan QR)</option>
+                <option value="C">Cash Payment (Pay to Admin)</option>
+              </select>
+              <i data-lucide="indian-rupee"></i>
+            </div>
+
+            <!-- PrimeNet Branded QR Container (Online) -->
+            <div id="pgOnlineSection">
+              <div class="primenet-qr-card mb-3">
+                <div class="primenet-qr-brand">
+                  <span class="primenet-qr-brand-name">PrimeNet</span>
+                  <span class="primenet-qr-amount-badge" id="pgQrAmountBadge">₹180</span>
+                </div>
+                <div class="primenet-qr-img-wrap">
+                  <img id="pgQrImage" src="assets/qr_180.jpg" alt="PrimeNet UPI QR Code">
+                </div>
+                <div class="mt-2" style="font-size: 0.74rem; color: #475569; font-weight: 600;">
+                  Scan with GPay, PhonePe, Paytm or any UPI App
+                </div>
+                <div class="mt-1" style="font-size: 0.7rem; color: #64748b;">
+                  UPI ID: <code>8260452263@okbizaxis</code>
+                </div>
               </div>
-              <div class="primenet-qr-img-wrap">
-                <img id="pgQrImage" src="assets/qr_180.jpg" alt="PrimeNet UPI QR Code">
-              </div>
-              <div class="mt-2" style="font-size: 0.74rem; color: #475569; font-weight: 600;">
-                Scan with GPay, PhonePe, Paytm or any UPI App
-              </div>
-              <div class="mt-1" style="font-size: 0.7rem; color: #64748b;">
-                UPI ID: <code>8260452263@okbizaxis</code>
+
+              <div class="d-flex justify-content-center gap-2 mb-3">
+                <a id="pgDownloadQrBtn" href="assets/qr_180.jpg" download="PrimeNet_QR_180.jpg" class="btn btn-outline-primary btn-sm px-3">
+                  <i data-lucide="download" class="me-1" style="width:14px;height:14px;"></i> Download QR
+                </a>
+                <a id="pgUpiIntentBtn" href="upi://pay?pa=8260452263@okbizaxis&pn=PRIMENET&am=180&cu=INR" class="btn btn-primary btn-sm px-3">
+                  <i data-lucide="smartphone" class="me-1" style="width:14px;height:14px;"></i> Open UPI App
+                </a>
               </div>
             </div>
 
-            <div class="d-flex justify-content-center gap-2 mb-3">
-              <a id="pgDownloadQrBtn" href="assets/qr_180.jpg" download="PrimeNet_QR_180.jpg" class="btn btn-outline-primary btn-sm px-3">
-                <i data-lucide="download" class="me-1" style="width:14px;height:14px;"></i> Download QR
-              </a>
-              <a id="pgUpiIntentBtn" href="upi://pay?pa=8260452263@okbizaxis&pn=PRIMENET&am=180&cu=INR" class="btn btn-primary btn-sm px-3">
-                <i data-lucide="smartphone" class="me-1" style="width:14px;height:14px;"></i> Open UPI App
-              </a>
+            <!-- Cash Instructions (Hidden unless Cash selected) -->
+            <div id="pgCashSection" class="d-none mb-3 p-3 rounded-3 border" style="background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.3) !important;">
+              <h6 class="fw-bold text-success mb-1"><i data-lucide="banknote" class="me-1"></i>Cash Payment Selected</h6>
+              <p class="small text-muted mb-0">Please pay <strong id="pgCashAmount">₹180</strong> in cash to the hostel administrator. Your connection will be activated once confirmed.</p>
+            </div>
+
+            <div class="d-flex gap-2 mt-2">
+              <button type="button" class="btn btn-outline-secondary btn-lg px-3" id="btnPgBack">
+                <i data-lucide="arrow-left" style="width:18px;height:18px;"></i> Edit
+              </button>
+              <button type="button" class="btn btn-accent btn-lg flex-grow-1 fw-bold" id="btnPgToProof">
+                I Have Paid · Upload Proof <i data-lucide="arrow-right" class="ms-1" style="width:18px;height:18px;"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- GATEWAY STEP B: Upload Payment Proof -->
+          <div id="pgStepProof" class="d-none">
+            <div class="p-3 rounded-3 border mb-3" style="background: rgba(99, 102, 241, 0.06); border-color: rgba(99, 102, 241, 0.25) !important;">
+              <h6 class="fw-bold text-primary mb-1"><i data-lucide="upload-cloud" class="me-1" style="width:16px;height:16px;"></i>Upload Payment Screenshot</h6>
+              <p class="small text-muted mb-0">Upload the screenshot of your <strong>₹180</strong> UPI transaction so the admin can verify and approve your MAC address.</p>
             </div>
 
             <div class="mb-3">
-              <label for="pgScreenshot" class="form-label small fw-semibold text-muted">2. Upload Payment Screenshot / Proof *</label>
+              <label for="pgScreenshot" class="form-label small fw-semibold text-muted">Payment Screenshot / Proof *</label>
               <input type="file" class="form-control" id="pgScreenshot" accept="image/*" required>
-              <div id="pgProofPreviewWrap" class="mt-2 text-center d-none">
+              <div id="pgProofPreviewWrap" class="mt-3 text-center d-none">
                 <img id="pgProofPreview" class="pg-proof-preview" alt="Payment Proof Preview">
               </div>
             </div>
+
+            <div class="d-flex gap-2 mt-3">
+              <button type="button" class="btn btn-outline-secondary btn-lg px-3" id="btnPgBackToPay">
+                <i data-lucide="arrow-left" style="width:18px;height:18px;"></i> Back
+              </button>
+              <button type="button" class="btn btn-accent btn-lg flex-grow-1 fw-bold" id="btnPgSubmit">
+                <i data-lucide="check-circle" class="me-1" style="width:18px;height:18px;"></i> Complete Registration
+              </button>
+            </div>
           </div>
 
-          <!-- Cash Instructions (Hidden unless Cash selected) -->
-          <div id="pgCashSection" class="d-none mb-3 p-3 rounded-3 border" style="background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.3) !important;">
-            <h6 class="fw-bold text-success mb-1"><i data-lucide="banknote" class="me-1"></i>Cash Payment Selected</h6>
-            <p class="small text-muted mb-0">Please pay <strong id="pgCashAmount">₹180</strong> in cash to the hostel administrator. Your connection will be activated once confirmed.</p>
-          </div>
-
-          <div class="d-flex gap-2 mt-2">
-            <button type="button" class="btn btn-outline-secondary btn-lg px-3" id="btnPgBack">
-              <i data-lucide="arrow-left" style="width:18px;height:18px;"></i> Edit
-            </button>
-            <button type="button" class="btn btn-accent btn-lg flex-grow-1 fw-bold" id="btnPgSubmit">
-              <i data-lucide="check-circle" class="me-1" style="width:18px;height:18px;"></i> Complete Registration
-            </button>
+          <!-- GATEWAY STEP C: Successfully Registered -->
+          <div id="pgStepSuccess" class="d-none text-center py-3">
+            <div class="mx-auto mb-3 d-inline-flex align-items-center justify-content-center rounded-circle" style="width: 68px; height: 68px; background: rgba(16, 185, 129, 0.16); color: #10b981;">
+              <i data-lucide="check-circle-2" style="width: 38px; height: 38px;"></i>
+            </div>
+            <h4 class="fw-bold text-success mb-2" id="pgSuccessTitle">Successfully Registered!</h4>
+            <p class="small text-muted mb-4" id="pgSuccessMessage">Your registration and payment proof have been submitted. Waiting for admin approval.</p>
+            <button type="button" class="btn btn-primary btn-lg px-5" data-bs-dismiss="modal">Done</button>
           </div>
         </div>
       </div>

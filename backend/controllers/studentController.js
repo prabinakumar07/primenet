@@ -366,16 +366,36 @@ exports.registerStudent = async (req, res) => {
 
 // 1b. Lookup Existing Student by Email or Mobile Number (Public)
 exports.lookupStudent = async (req, res) => {
-  const { identifier } = req.body;
+  const { identifier, mobile, email, checkOnly } = req.body;
   const rawInput = (identifier || '').toString().trim();
+  const hasSeparateFields = !!(mobile || email);
 
-  if (!rawInput) {
+  if (!rawInput && !hasSeparateFields) {
     return res.status(400).json({ message: 'Please enter your registered Email ID or 10-digit Mobile Number.' });
   }
 
   try {
     let query = null;
-    if (rawInput.includes('@')) {
+    if (hasSeparateFields) {
+      const orConditions = [];
+      if (mobile) {
+        const cleanMobile = cleanMobileInput(mobile);
+        if (validateMobile(cleanMobile)) {
+          orConditions.push({ mobile: cleanMobile });
+        }
+      }
+      if (email) {
+        const cleanEmail = sanitizeInput(email).toLowerCase();
+        if (validateEmail(cleanEmail)) {
+          const escapedEmail = cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          orConditions.push({ email: { $regex: new RegExp(`^${escapedEmail}$`, 'i') } });
+        }
+      }
+      if (orConditions.length === 0) {
+        return res.status(400).json({ message: 'Please provide a valid 10-digit mobile number or email address.' });
+      }
+      query = { $or: orConditions };
+    } else if (rawInput.includes('@')) {
       const cleanEmail = sanitizeInput(rawInput).toLowerCase();
       if (!validateEmail(cleanEmail)) {
         return res.status(400).json({ message: 'Please enter a valid email address.' });
@@ -392,6 +412,9 @@ exports.lookupStudent = async (req, res) => {
 
     const student = await Student.findOne(query).sort({ created_at: -1 });
     if (!student) {
+      if (checkOnly) {
+        return res.status(200).json({ exists: false });
+      }
       return res.status(404).json({
         message: 'No existing student record found with this email or mobile number. Please register as a New Customer.'
       });
@@ -404,6 +427,7 @@ exports.lookupStudent = async (req, res) => {
       (mapped.status === 'Pending' || mapped.status === 'Accepted');
 
     return res.status(200).json({
+      exists: true,
       student: mapped,
       active_session: sessionCfg.current_session,
       previous_session: sessionCfg.previous_session,

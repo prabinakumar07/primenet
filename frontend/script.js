@@ -368,6 +368,8 @@ document.addEventListener('DOMContentLoaded', () => {
       btnRegNext1.click();
     } else if (currentRegStepNum === 2 && btnRegNext2) {
       btnRegNext2.click();
+    } else if (currentRegStepNum === 3 && btnRegNext3) {
+      btnRegNext3.click();
     }
   });
 
@@ -453,11 +455,13 @@ document.addEventListener('DOMContentLoaded', () => {
         switchCustomerTab('existing');
       } else {
         switchCustomerTab('new');
-        if (d.step === 2 && d.regName && d.regHostel && d.regRoomNumber) {
+        if (d.step === 3 && d.regName && d.regHostel && d.regRoomNumber) {
           const hostelLabel = d.regHostel === 'mahima' ? 'Mahima Chatrabash' : 'Kapilash Chatrabash';
           const detailLabel = d.regHostel === 'kapilash' ? `Roll: ${d.regCollegeRoll || ''}` : `Type ${d.regRoomType || ''}`;
-          document.getElementById('regStep2SummaryName').textContent = d.regName;
-          document.getElementById('regStep2SummaryHostelRoom').textContent = `${hostelLabel} • Room ${d.regRoomNumber} (${detailLabel})`;
+          document.getElementById('regStep3SummaryName').textContent = d.regName;
+          document.getElementById('regStep3SummaryHostelRoom').textContent = `${hostelLabel} • Room ${d.regRoomNumber} (${detailLabel})`;
+          setRegStep(3);
+        } else if (d.step === 2 && d.regMobile && d.regEmail) {
           setRegStep(2);
         }
       }
@@ -481,6 +485,8 @@ document.addEventListener('DOMContentLoaded', () => {
       clearRegistrationDraft();
       registerAlert.classList.add('d-none');
       registerSuccessAlert.classList.add('d-none');
+      const transferBox = document.getElementById('regExistingTransferPrompt');
+      if (transferBox) transferBox.classList.add('d-none');
       showToast('Registration form cleared.');
     });
   }
@@ -509,8 +515,10 @@ document.addEventListener('DOMContentLoaded', () => {
     currentRegStepNum = step;
     const s1 = document.getElementById('regStep1');
     const s2 = document.getElementById('regStep2');
+    const s3 = document.getElementById('regStep3');
     if (s1) s1.classList.toggle('d-none', step !== 1);
     if (s2) s2.classList.toggle('d-none', step !== 2);
+    if (s3) s3.classList.toggle('d-none', step !== 3);
     updateStepperUI('regStepper', step);
     saveRegistrationDraft();
     if (window.lucide) lucide.createIcons();
@@ -519,15 +527,97 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnRegNext1 = document.getElementById('btnRegNext1');
   const btnRegBack2 = document.getElementById('btnRegBack2');
   const btnRegNext2 = document.getElementById('btnRegNext2');
+  const btnRegBack3 = document.getElementById('btnRegBack3');
+  const btnRegNext3 = document.getElementById('btnRegNext3');
+  const regExistingTransferPrompt = document.getElementById('regExistingTransferPrompt');
+  const btnTransferToExisting = document.getElementById('btnTransferToExisting');
+  const btnCancelTransfer = document.getElementById('btnCancelTransfer');
+  let pendingTransferStudent = null;
 
+  // Step 1: Check Mobile & Email (and offer transfer if already registered)
   if (btnRegNext1) {
-    btnRegNext1.addEventListener('click', () => {
+    btnRegNext1.addEventListener('click', async () => {
       registerAlert.classList.add('d-none');
-      const hostel_id = document.getElementById('regHostel') ? document.getElementById('regHostel').value.trim() : '';
-      const name = document.getElementById('regName').value.trim();
+      if (regExistingTransferPrompt) regExistingTransferPrompt.classList.add('d-none');
+
       let mobile = cleanMobileNumber(document.getElementById('regMobile').value);
       document.getElementById('regMobile').value = mobile;
       const email = document.getElementById('regEmail').value.trim();
+
+      const errors = [];
+      if (!validateMobile(mobile)) errors.push('Please enter a valid 10-digit mobile number.');
+      if (!validateEmail(email)) errors.push('Please enter a valid email address.');
+      if (errors.length > 0) {
+        registerAlert.innerHTML = errors.join('<br>');
+        registerAlert.classList.remove('d-none');
+        return;
+      }
+
+      toggleSpinner(true);
+      try {
+        const res = await fetch(`${API_BASE}/students/lookup`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mobile, email, checkOnly: true })
+        });
+        const data = await res.json();
+        if (res.ok && data.exists && data.student) {
+          pendingTransferStudent = data;
+          const s = data.student;
+          const hostelLabel = s.hostel_id === 'mahima' ? 'Mahima Chatrabash' : 'Kapilash Chatrabash';
+          const transferText = document.getElementById('regExistingTransferText');
+          if (transferText) {
+            transferText.innerHTML = `Your number/email is already registered under <strong>${s.name}</strong> (${hostelLabel}). Would you like to proceed as an Existing Customer for 6-Month Recharge?`;
+          }
+          if (regExistingTransferPrompt) regExistingTransferPrompt.classList.remove('d-none');
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+        setRegStep(2);
+      } catch (err) {
+        // Fallback: allow proceeding if lookup fails due to network hiccup
+        setRegStep(2);
+      } finally {
+        toggleSpinner(false);
+      }
+    });
+  }
+
+  if (btnTransferToExisting) {
+    btnTransferToExisting.addEventListener('click', () => {
+      if (regExistingTransferPrompt) regExistingTransferPrompt.classList.add('d-none');
+      const mobile = cleanMobileNumber(document.getElementById('regMobile').value);
+      switchCustomerTab('existing');
+      if (rechargeLookupInput) rechargeLookupInput.value = mobile;
+      if (pendingTransferStudent && pendingTransferStudent.student) {
+        populateRechargePreview(pendingTransferStudent);
+      } else {
+        handleStudentLookup();
+      }
+    });
+  }
+
+  if (btnCancelTransfer) {
+    btnCancelTransfer.addEventListener('click', () => {
+      if (regExistingTransferPrompt) regExistingTransferPrompt.classList.add('d-none');
+      pendingTransferStudent = null;
+      document.getElementById('regMobile').focus();
+    });
+  }
+
+  if (btnRegBack2) {
+    btnRegBack2.addEventListener('click', () => {
+      registerAlert.classList.add('d-none');
+      setRegStep(1);
+    });
+  }
+
+  // Step 2: Hostel, Name, Room No & Room Type / Roll No
+  if (btnRegNext2) {
+    btnRegNext2.addEventListener('click', () => {
+      registerAlert.classList.add('d-none');
+      const hostel_id = document.getElementById('regHostel') ? document.getElementById('regHostel').value.trim() : '';
+      const name = document.getElementById('regName').value.trim();
       const room_number = document.getElementById('regRoomNumber').value.trim();
       const room_type = document.getElementById('regRoomType') ? document.getElementById('regRoomType').value : '';
       const college_roll_no = document.getElementById('regCollegeRoll') ? document.getElementById('regCollegeRoll').value.trim().toUpperCase() : '';
@@ -535,8 +625,6 @@ document.addEventListener('DOMContentLoaded', () => {
       const errors = [];
       if (!hostel_id) errors.push('Please select your hostel (Mahima or Kapilash).');
       if (!name || name.length < 2) errors.push('Please enter your full name (min 2 chars).');
-      if (!validateMobile(mobile)) errors.push('Please enter a valid 10-digit mobile number.');
-      if (!validateEmail(email)) errors.push('Please enter a valid email address.');
       if (!room_number) errors.push('Please enter your room number.');
 
       if (hostel_id === 'kapilash') {
@@ -556,21 +644,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const hostelLabel = hostel_id === 'mahima' ? 'Mahima Chatrabash' : 'Kapilash Chatrabash';
       const detailLabel = hostel_id === 'kapilash' ? `Roll: ${college_roll_no}` : `Type ${room_type}`;
-      document.getElementById('regStep2SummaryName').textContent = name;
-      document.getElementById('regStep2SummaryHostelRoom').textContent = `${hostelLabel} • Room ${room_number} (${detailLabel})`;
+      document.getElementById('regStep3SummaryName').textContent = name;
+      document.getElementById('regStep3SummaryHostelRoom').textContent = `${hostelLabel} • Room ${room_number} (${detailLabel})`;
+      setRegStep(3);
+    });
+  }
+
+  if (btnRegBack3) {
+    btnRegBack3.addEventListener('click', () => {
+      registerAlert.classList.add('d-none');
       setRegStep(2);
     });
   }
 
-  if (btnRegBack2) {
-    btnRegBack2.addEventListener('click', () => {
-      registerAlert.classList.add('d-none');
-      setRegStep(1);
-    });
-  }
-
-  if (btnRegNext2) {
-    btnRegNext2.addEventListener('click', () => {
+  // Step 3: MAC Address -> Open Payment Gateway
+  if (btnRegNext3) {
+    btnRegNext3.addEventListener('click', () => {
       registerAlert.classList.add('d-none');
       const mac_address = document.getElementById('regMac').value.trim();
       if (!validateMacAddress(mac_address)) {
@@ -667,6 +756,33 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnLookupStudent = document.getElementById('btnLookupStudent');
   const rechargeLookupInput = document.getElementById('rechargeLookupInput');
 
+  function populateRechargePreview(data) {
+    const rechargeStep1Details = document.getElementById('rechargeStep1Details');
+    const s = data.student;
+    document.getElementById('rechargePreviewName').textContent = s.name;
+    document.getElementById('rechargePreviewContact').textContent = `${s.mobile} • ${s.email}`;
+    document.getElementById('rechargePreviewHostel').textContent = s.hostel_id === 'mahima' ? 'Mahima Chatrabash' : 'Kapilash Chatrabash';
+    document.getElementById('rechargePreviewPrevSession').textContent = `Last Session: ${s.current_session}`;
+    document.getElementById('rechargePreviewCount').textContent = `Recharge #${(s.recharge_count || 1) + 1}`;
+    document.getElementById('rechargeRoomNumber').value = s.room_number || '';
+    document.getElementById('rechargeMac').value = s.mac_address || '';
+    if (rechargeStep1Details) {
+      rechargeStep1Details.dataset.studentId = s.id;
+      rechargeStep1Details.dataset.hostelName = s.hostel_id === 'mahima' ? 'Mahima Chatrabash' : 'Kapilash Chatrabash';
+      rechargeStep1Details.classList.remove('d-none');
+    }
+
+    const btnRechargeNextStep = document.getElementById('btnRechargeNextStep');
+    if (data.already_in_current_session) {
+      registerAlert.textContent = `You have already submitted a request for ${data.active_session} (Current Status: ${s.status}).`;
+      registerAlert.classList.remove('d-none');
+      if (btnRechargeNextStep) btnRechargeNextStep.disabled = true;
+    } else {
+      if (btnRechargeNextStep) btnRechargeNextStep.disabled = false;
+    }
+    saveRegistrationDraft();
+  }
+
   async function handleStudentLookup() {
     if (!rechargeLookupInput) return;
     const identifier = rechargeLookupInput.value.trim();
@@ -693,29 +809,7 @@ document.addEventListener('DOMContentLoaded', () => {
         throw new Error(data.message || 'Student not found.');
       }
 
-      const s = data.student;
-      document.getElementById('rechargePreviewName').textContent = s.name;
-      document.getElementById('rechargePreviewContact').textContent = `${s.mobile} • ${s.email}`;
-      document.getElementById('rechargePreviewHostel').textContent = s.hostel_id === 'mahima' ? 'Mahima Chatrabash' : 'Kapilash Chatrabash';
-      document.getElementById('rechargePreviewPrevSession').textContent = `Last Session: ${s.current_session}`;
-      document.getElementById('rechargePreviewCount').textContent = `Recharge #${(s.recharge_count || 1) + 1}`;
-      document.getElementById('rechargeRoomNumber').value = s.room_number || '';
-      document.getElementById('rechargeMac').value = s.mac_address || '';
-      if (rechargeStep1Details) {
-        rechargeStep1Details.dataset.studentId = s.id;
-        rechargeStep1Details.dataset.hostelName = s.hostel_id === 'mahima' ? 'Mahima Chatrabash' : 'Kapilash Chatrabash';
-        rechargeStep1Details.classList.remove('d-none');
-      }
-
-      const btnRechargeNextStep = document.getElementById('btnRechargeNextStep');
-      if (data.already_in_current_session) {
-        registerAlert.textContent = `You have already submitted a request for ${data.active_session} (Current Status: ${s.status}).`;
-        registerAlert.classList.remove('d-none');
-        if (btnRechargeNextStep) btnRechargeNextStep.disabled = true;
-      } else {
-        if (btnRechargeNextStep) btnRechargeNextStep.disabled = false;
-      }
-      saveRegistrationDraft();
+      populateRechargePreview(data);
     } catch (err) {
       registerAlert.textContent = err.message;
       registerAlert.classList.remove('d-none');
@@ -778,13 +872,29 @@ document.addEventListener('DOMContentLoaded', () => {
   const pgProofPreview = document.getElementById('pgProofPreview');
   const pgPlan180 = document.getElementById('pgPlan180');
   const pgPlan350 = document.getElementById('pgPlan350');
+  const pgGamingNotice = document.getElementById('pgGamingNotice');
   const btnPgBack = document.getElementById('btnPgBack');
+  const btnPgToProof = document.getElementById('btnPgToProof');
+  const btnPgBackToPay = document.getElementById('btnPgBackToPay');
   const btnPgSubmit = document.getElementById('btnPgSubmit');
+
+  function setPgStep(step) {
+    const stepPay = document.getElementById('pgStepPay');
+    const stepProof = document.getElementById('pgStepProof');
+    const stepSuccess = document.getElementById('pgStepSuccess');
+    if (stepPay) stepPay.classList.toggle('d-none', step !== 'pay');
+    if (stepProof) stepProof.classList.toggle('d-none', step !== 'proof');
+    if (stepSuccess) stepSuccess.classList.toggle('d-none', step !== 'success');
+    if (window.lucide) lucide.createIcons();
+  }
 
   function updatePgPlanUI(plan) {
     pgSelectedPlan = plan === '350' ? '350' : '180';
     if (pgPlan180) pgPlan180.classList.toggle('active', pgSelectedPlan === '180');
     if (pgPlan350) pgPlan350.classList.toggle('active', pgSelectedPlan === '350');
+
+    const isGamingUnavailable = pgSelectedPlan === '350';
+    if (pgGamingNotice) pgGamingNotice.classList.toggle('d-none', !isGamingUnavailable);
 
     const amountText = `₹${pgSelectedPlan}`;
     const qrSrc = pgSelectedPlan === '350' ? 'assets/qr_350.jpg' : 'assets/qr_180.jpg';
@@ -796,6 +906,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const pgDownloadQrBtn = document.getElementById('pgDownloadQrBtn');
     const pgUpiIntentBtn = document.getElementById('pgUpiIntentBtn');
     const pgCashAmount = document.getElementById('pgCashAmount');
+    const pgOnlineSection = document.getElementById('pgOnlineSection');
+    const pgCashSection = document.getElementById('pgCashSection');
 
     if (pgAmountDisplay) pgAmountDisplay.textContent = amountText;
     if (pgQrAmountBadge) pgQrAmountBadge.textContent = amountText;
@@ -806,20 +918,39 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (pgUpiIntentBtn) pgUpiIntentBtn.href = upiUrl;
     if (pgCashAmount) pgCashAmount.textContent = amountText;
+
+    if (isGamingUnavailable) {
+      if (pgOnlineSection) pgOnlineSection.classList.add('d-none');
+      if (pgCashSection) pgCashSection.classList.add('d-none');
+      if (btnPgToProof) btnPgToProof.disabled = true;
+    } else {
+      if (btnPgToProof) btnPgToProof.disabled = false;
+      updatePgPaymentMethodUI();
+    }
+
     saveRegistrationDraft();
+    if (window.lucide) lucide.createIcons();
   }
 
   function updatePgPaymentMethodUI() {
+    if (pgSelectedPlan === '350') return;
     const val = pgPaymentMethod ? pgPaymentMethod.value : 'O';
     const onlineSec = document.getElementById('pgOnlineSection');
     const cashSec = document.getElementById('pgCashSection');
     if (val === 'C') {
       if (onlineSec) onlineSec.classList.add('d-none');
       if (cashSec) cashSec.classList.remove('d-none');
+      if (btnPgToProof) {
+        btnPgToProof.innerHTML = '<i data-lucide="check-circle" class="me-1" style="width:18px;height:18px;"></i> Complete Registration';
+      }
     } else {
       if (onlineSec) onlineSec.classList.remove('d-none');
       if (cashSec) cashSec.classList.add('d-none');
+      if (btnPgToProof) {
+        btnPgToProof.innerHTML = 'I Have Paid · Upload Proof <i data-lucide="arrow-right" class="ms-1" style="width:18px;height:18px;"></i>';
+      }
     }
+    if (window.lucide) lucide.createIcons();
   }
 
   function stopPgTimer() {
@@ -875,8 +1006,9 @@ document.addEventListener('DOMContentLoaded', () => {
         : '<i data-lucide="check-circle" class="me-1" style="width:18px;height:18px;"></i> Complete Registration';
     }
 
-    updatePgPlanUI(pgSelectedPlan);
-    updatePgPaymentMethodUI();
+    // Default to ₹180 Popular Plan
+    updatePgPlanUI('180');
+    setPgStep('pay');
     startPgTimer();
 
     registerModal.hide();
@@ -916,84 +1048,108 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  if (btnPgToProof) {
+    btnPgToProof.addEventListener('click', () => {
+      if (pgAlert) pgAlert.classList.add('d-none');
+      if (pgSelectedPlan === '350') return;
+      const val = pgPaymentMethod ? pgPaymentMethod.value : 'O';
+      if (val === 'C') {
+        // Cash payment submits directly without screenshot
+        submitPaymentGatewayOrder();
+      } else {
+        setPgStep('proof');
+      }
+    });
+  }
+
+  if (btnPgBackToPay) {
+    btnPgBackToPay.addEventListener('click', () => {
+      if (pgAlert) pgAlert.classList.add('d-none');
+      setPgStep('pay');
+    });
+  }
+
   if (paymentGatewayModalEl) {
     paymentGatewayModalEl.addEventListener('hidden.bs.modal', stopPgTimer);
   }
 
-  if (btnPgSubmit) {
-    btnPgSubmit.addEventListener('click', async () => {
-      if (!pgFlowContext) return;
-      if (pgAlert) pgAlert.classList.add('d-none');
-      if (pgSuccessAlert) pgSuccessAlert.classList.add('d-none');
+  async function submitPaymentGatewayOrder() {
+    if (!pgFlowContext) return;
+    if (pgAlert) pgAlert.classList.add('d-none');
+    if (pgSuccessAlert) pgSuccessAlert.classList.add('d-none');
 
-      const payment_method = pgPaymentMethod ? pgPaymentMethod.value : 'O';
-      const screenshotFile = pgScreenshot && pgScreenshot.files ? pgScreenshot.files[0] : null;
+    const payment_method = pgPaymentMethod ? pgPaymentMethod.value : 'O';
+    const screenshotFile = pgScreenshot && pgScreenshot.files ? pgScreenshot.files[0] : null;
 
-      if (payment_method === 'O' && !screenshotFile) {
-        if (pgAlert) {
-          pgAlert.textContent = 'Please upload your payment screenshot / proof to complete your registration.';
-          pgAlert.classList.remove('d-none');
-        }
-        return;
+    if (payment_method === 'O' && !screenshotFile) {
+      if (pgAlert) {
+        pgAlert.textContent = 'Please upload your payment screenshot / proof to complete your registration.';
+        pgAlert.classList.remove('d-none');
       }
+      return;
+    }
 
-      toggleSpinner(true);
-      btnPgSubmit.disabled = true;
+    toggleSpinner(true);
+    if (btnPgSubmit) btnPgSubmit.disabled = true;
+    if (btnPgToProof) btnPgToProof.disabled = true;
 
-      try {
-        let screenshot_url = '';
-        if (payment_method === 'O') {
-          const formData = new FormData();
-          formData.append('file', screenshotFile);
-          const uploadRes = await fetch(`${API_BASE}/students/upload`, {
-            method: 'POST',
-            body: formData
-          });
-          const uploadData = await uploadRes.json();
-          if (!uploadRes.ok) throw new Error(uploadData.message || 'Failed to upload payment proof.');
-          screenshot_url = uploadData.url;
-        }
-
-        const endpoint = pgFlowContext.mode === 'existing'
-          ? `${API_BASE}/students/recharge`
-          : `${API_BASE}/students/register`;
-
-        const bodyPayload = {
-          ...pgFlowContext.payload,
-          payment_method,
-          screenshot_url
-        };
-
-        const res = await fetch(endpoint, {
+    try {
+      let screenshot_url = '';
+      if (payment_method === 'O') {
+        const formData = new FormData();
+        formData.append('file', screenshotFile);
+        const uploadRes = await fetch(`${API_BASE}/students/upload`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(bodyPayload)
+          body: formData
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.message || 'Submission failed. Please try again.');
-
-        stopPgTimer();
-        clearRegistrationDraft();
-        if (pgSuccessAlert) {
-          pgSuccessAlert.textContent = data.message;
-          pgSuccessAlert.classList.remove('d-none');
-        }
-
-        setTimeout(() => {
-          if (paymentGatewayModal) paymentGatewayModal.hide();
-          if (pgSuccessAlert) pgSuccessAlert.classList.add('d-none');
-          pgFlowContext = null;
-        }, 2800);
-      } catch (err) {
-        if (pgAlert) {
-          pgAlert.textContent = err.message;
-          pgAlert.classList.remove('d-none');
-        }
-        btnPgSubmit.disabled = false;
-      } finally {
-        toggleSpinner(false);
+        const uploadData = await uploadRes.json();
+        if (!uploadRes.ok) throw new Error(uploadData.message || 'Failed to upload payment proof.');
+        screenshot_url = uploadData.url;
       }
-    });
+
+      const endpoint = pgFlowContext.mode === 'existing'
+        ? `${API_BASE}/students/recharge`
+        : `${API_BASE}/students/register`;
+
+      const bodyPayload = {
+        ...pgFlowContext.payload,
+        payment_method,
+        screenshot_url
+      };
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyPayload)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Submission failed. Please try again.');
+
+      stopPgTimer();
+      clearRegistrationDraft();
+
+      const pgSuccessTitle = document.getElementById('pgSuccessTitle');
+      const pgSuccessMessage = document.getElementById('pgSuccessMessage');
+      if (pgSuccessTitle) {
+        pgSuccessTitle.textContent = pgFlowContext.mode === 'existing' ? 'Recharge Submitted!' : 'Successfully Registered!';
+      }
+      if (pgSuccessMessage) pgSuccessMessage.textContent = data.message;
+      setPgStep('success');
+      pgFlowContext = null;
+    } catch (err) {
+      if (pgAlert) {
+        pgAlert.textContent = err.message;
+        pgAlert.classList.remove('d-none');
+      }
+      if (btnPgSubmit) btnPgSubmit.disabled = false;
+      if (btnPgToProof) btnPgToProof.disabled = false;
+    } finally {
+      toggleSpinner(false);
+    }
+  }
+
+  if (btnPgSubmit) {
+    btnPgSubmit.addEventListener('click', submitPaymentGatewayOrder);
   }
 
   // Restore saved browser draft on startup
