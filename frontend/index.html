@@ -1178,172 +1178,298 @@
 
           <!-- EXISTING CUSTOMER RECHARGE SECTION -->
           <div id="existingCustomerSection" class="d-none">
-            <p class="small text-muted mb-3">Already registered in a previous session? Enter your registered <strong>Email ID</strong> or <strong>Mobile Number</strong> to fetch your profile and recharge for the next 6 months.</p>
-            <div class="input-group mb-3">
-              <input type="text" class="form-control" id="rechargeLookupInput" placeholder="Enter Email ID or 10-digit Mobile No">
-              <button class="btn btn-primary fw-semibold" type="button" id="btnLookupStudent">
-                <i data-lucide="search" class="me-1" style="width:15px;height:15px;"></i> Fetch Details
-              </button>
+            <!-- Stepper for Existing Customer -->
+            <div class="reg-stepper" id="rechargeStepper">
+              <div class="reg-step-item active" data-step="1"><span class="reg-step-num">1</span><span>Find &amp; Confirm</span></div>
+              <div class="reg-step-divider"></div>
+              <div class="reg-step-item" data-step="2"><span class="reg-step-num">2</span><span>Pay &amp; Recharge</span></div>
             </div>
 
-            <!-- Profile Preview & Recharge Form -->
-            <form id="rechargeForm" class="d-none" novalidate>
-              <input type="hidden" id="rechargeStudentId">
-              <div class="p-3 rounded-3 border mb-3" style="background: rgba(99, 102, 241, 0.06); border-color: rgba(99, 102, 241, 0.25) !important;">
-                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                  <div>
-                    <h6 class="fw-bold mb-0 text-light-contrast" id="rechargePreviewName">Student Name</h6>
-                    <div class="small text-muted" id="rechargePreviewContact">mobile • email</div>
-                  </div>
-                  <span class="badge bg-primary-subtle text-primary" id="rechargePreviewHostel">Mahima</span>
-                </div>
-                <div class="d-flex flex-wrap gap-2 small text-muted">
-                  <span id="rechargePreviewPrevSession">Prev: Jun 2026 - Nov 2026</span>
-                  <span>•</span>
-                  <span id="rechargePreviewCount" class="fw-semibold text-success">Recharge #2</span>
-                </div>
-              </div>
-
-              <div class="row g-2 mb-2">
-                <div class="col-md-5">
-                  <div class="contact-input-wrapper">
-                    <input type="text" id="rechargeRoomNumber" required placeholder="Room Number">
-                    <i data-lucide="door-closed"></i>
-                  </div>
-                </div>
-                <div class="col-md-7">
-                  <div class="contact-input-wrapper">
-                    <input type="text" id="rechargeMac" required placeholder="Device MAC Address">
-                    <i data-lucide="cpu"></i>
-                  </div>
-                </div>
-              </div>
-
-              <div class="contact-input-wrapper mb-3">
-                <select id="rechargePaymentMethod" required>
-                  <option value="" disabled selected>Select Payment Method</option>
-                  <option value="O">Online Payment</option>
-                  <option value="C">Cash Payment</option>
-                </select>
-                <i data-lucide="indian-rupee"></i>
-              </div>
-
-              <div id="rechargePaymentInstructionsBlock" class="mb-4 p-3 rounded-3 border" style="background: rgba(0, 0, 0, 0.02); border-color: var(--card-border) !important;">
-                <h6 class="fw-bold mb-2 text-primary"><i data-lucide="qr-code" class="me-2"></i>Pay for 6-Month Recharge</h6>
-                <p class="small text-muted mb-3">Scan the UPI QR code below using any UPI app (GPay, PhonePe, Paytm) to pay for your chosen plan (₹180 Normal / ₹350 Gaming), then upload the payment screenshot.</p>
-                <div class="text-center mb-3" id="rechargeQrCodeContainer">
-                  <img id="rechargeQrCode" src="assets/payment_qr.png" alt="Payment UPI QR Code" class="img-fluid rounded border shadow-sm p-1" style="max-height: 180px; display: block; margin: 0 auto 10px auto;">
-                  <a id="rechargeDownloadQrBtn" href="assets/payment_qr.png" download="payment_qr.png" class="btn btn-outline-primary btn-sm mt-1 px-3">
-                    <i data-lucide="download" class="me-1"></i> Download QR Code
-                  </a>
-                </div>
-                <div id="rechargeScreenshotContainer">
-                  <label for="rechargeScreenshot" class="form-label small fw-semibold text-muted">Upload Payment Screenshot *</label>
-                  <input type="file" class="form-control" id="rechargeScreenshot" accept="image/*" required>
-                </div>
-              </div>
-
-              <div class="d-grid">
-                <button type="submit" class="btn btn-accent btn-lg" id="btnRechargeSubmit">
-                  Submit 6-Month Recharge
+            <!-- Recharge Step 1: Lookup & Confirm Details -->
+            <div id="rechargeStep1">
+              <p class="small text-muted mb-3">Already registered in a previous session? Enter your registered <strong>Email ID</strong> or <strong>Mobile Number</strong> to fetch your profile.</p>
+              <div class="input-group mb-3">
+                <input type="text" class="form-control" id="rechargeLookupInput" placeholder="Enter Email ID or 10-digit Mobile No">
+                <button class="btn btn-primary fw-semibold" type="button" id="btnLookupStudent">
+                  <i data-lucide="search" class="me-1" style="width:15px;height:15px;"></i> Fetch Details
                 </button>
               </div>
-            </form>
+
+              <div id="rechargeStep1Details" class="d-none">
+                <div class="p-3 rounded-3 border mb-3" style="background: rgba(99, 102, 241, 0.06); border-color: rgba(99, 102, 241, 0.25) !important;">
+                  <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <div>
+                      <h6 class="fw-bold mb-0 text-light-contrast" id="rechargePreviewName">Student Name</h6>
+                      <div class="small text-muted" id="rechargePreviewContact">mobile • email</div>
+                    </div>
+                    <span class="badge bg-primary-subtle text-primary" id="rechargePreviewHostel">Mahima</span>
+                  </div>
+                  <div class="d-flex flex-wrap gap-2 small text-muted">
+                    <span id="rechargePreviewPrevSession">Prev: Jun 2026 - Nov 2026</span>
+                    <span>•</span>
+                    <span id="rechargePreviewCount" class="fw-semibold text-success">Recharge #2</span>
+                  </div>
+                </div>
+
+                <div class="row g-2 mb-3">
+                  <div class="col-md-5">
+                    <div class="contact-input-wrapper mb-0">
+                      <input type="text" id="rechargeRoomNumber" required placeholder="Room Number">
+                      <i data-lucide="door-closed"></i>
+                    </div>
+                  </div>
+                  <div class="col-md-7">
+                    <div class="contact-input-wrapper mb-0">
+                      <input type="text" id="rechargeMac" required placeholder="Device MAC Address">
+                      <i data-lucide="cpu"></i>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="d-grid">
+                  <button type="button" class="btn btn-accent btn-lg" id="btnRechargeNextStep">
+                    Proceed to Payment <i data-lucide="shield-check" class="ms-1" style="width:18px;height:18px;"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <form id="registerForm" novalidate>
-            <div class="contact-input-wrapper mb-2">
-              <select id="regHostel" required>
-                <option value="" disabled selected>Select Hostel *</option>
-                <option value="mahima">Mahima Chatrabash (New Hostel)</option>
-                <option value="kapilash">Kapilash Chatrabash (Old Hostel)</option>
-              </select>
-              <i data-lucide="building-2"></i>
+            <!-- Stepper for New Customer -->
+            <div class="reg-stepper" id="regStepper">
+              <div class="reg-step-item active" data-step="1"><span class="reg-step-num">1</span><span>Personal</span></div>
+              <div class="reg-step-divider"></div>
+              <div class="reg-step-item" data-step="2"><span class="reg-step-num">2</span><span>Device MAC</span></div>
+              <div class="reg-step-divider"></div>
+              <div class="reg-step-item" data-step="3"><span class="reg-step-num">3</span><span>Payment</span></div>
             </div>
 
-            <div class="contact-input-wrapper">
-              <input type="text" id="regName" required placeholder="Student Full Name">
-              <i data-lucide="user"></i>
-            </div>
+            <!-- STEP 1: Hostel & Personal Info -->
+            <div id="regStep1">
+              <div class="contact-input-wrapper mb-2">
+                <select id="regHostel" required>
+                  <option value="" disabled selected>Select Hostel *</option>
+                  <option value="mahima">Mahima Chatrabash (New Hostel)</option>
+                  <option value="kapilash">Kapilash Chatrabash (Old Hostel)</option>
+                </select>
+                <i data-lucide="building-2"></i>
+              </div>
 
-            <div class="row g-2">
-              <div class="col-md-6">
-                <div class="contact-input-wrapper">
-                  <input type="tel" id="regMobile" required placeholder="Mobile Number" pattern="\d{10}">
-                  <i data-lucide="phone"></i>
+              <div class="contact-input-wrapper">
+                <input type="text" id="regName" required placeholder="Student Full Name">
+                <i data-lucide="user"></i>
+              </div>
+
+              <div class="row g-2">
+                <div class="col-md-6">
+                  <div class="contact-input-wrapper">
+                    <input type="tel" id="regMobile" required placeholder="Mobile Number" pattern="\d{10}">
+                    <i data-lucide="phone"></i>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="contact-input-wrapper">
+                    <input type="email" id="regEmail" required placeholder="Email ID">
+                    <i data-lucide="mail"></i>
+                  </div>
                 </div>
               </div>
-              <div class="col-md-6">
-                <div class="contact-input-wrapper">
-                  <input type="email" id="regEmail" required placeholder="Email ID">
-                  <i data-lucide="mail"></i>
+
+              <div class="row g-2">
+                <div class="col-md-6">
+                  <div class="contact-input-wrapper">
+                    <input type="text" id="regRoomNumber" required placeholder="Room Number">
+                    <i data-lucide="door-closed"></i>
+                  </div>
+                </div>
+                <!-- Room Type (For Mahima Chatrabash) -->
+                <div class="col-md-6" id="regRoomTypeWrapper">
+                  <div class="contact-input-wrapper">
+                    <select id="regRoomType">
+                      <option value="" disabled selected>Select Room Type *</option>
+                      <option value="A">Type A</option>
+                      <option value="B">Type B</option>
+                    </select>
+                    <i data-lucide="home"></i>
+                  </div>
+                </div>
+                <!-- College Roll Number (For Kapilash Chatrabash) -->
+                <div class="col-md-6 d-none" id="regCollegeRollWrapper">
+                  <div class="contact-input-wrapper">
+                    <input type="text" id="regCollegeRoll" placeholder="College Roll No (e.g. BS24-033)" style="text-transform: uppercase;">
+                    <i data-lucide="graduation-cap"></i>
+                  </div>
                 </div>
               </div>
+
+              <div class="d-grid mt-2">
+                <button type="button" class="btn btn-primary btn-lg" id="btnRegNext1">
+                  Next: Device MAC <i data-lucide="arrow-right" class="ms-1" style="width:18px;height:18px;"></i>
+                </button>
+              </div>
             </div>
 
-            <div class="row g-2">
-              <div class="col-md-6">
-                <div class="contact-input-wrapper">
-                  <input type="text" id="regRoomNumber" required placeholder="Room Number">
-                  <i data-lucide="door-closed"></i>
+            <!-- STEP 2: Device MAC Address -->
+            <div id="regStep2" class="d-none">
+              <div class="p-2.5 rounded-3 border mb-3 d-flex justify-content-between align-items-center" style="background: rgba(99, 102, 241, 0.06); border-color: rgba(99, 102, 241, 0.25) !important;">
+                <div class="small">
+                  <strong class="text-light-contrast" id="regStep2SummaryName">Student</strong>
+                  <div class="text-muted" id="regStep2SummaryHostelRoom">Hostel • Room</div>
                 </div>
+                <span class="badge bg-primary-subtle text-primary">Step 2 of 3</span>
               </div>
-              <!-- Room Type (For Mahima Chatrabash) -->
-              <div class="col-md-6" id="regRoomTypeWrapper">
-                <div class="contact-input-wrapper">
-                  <select id="regRoomType">
-                    <option value="" disabled selected>Select Room Type *</option>
-                    <option value="A">Type A</option>
-                    <option value="B">Type B</option>
-                  </select>
-                  <i data-lucide="home"></i>
-                </div>
-              </div>
-              <!-- College Roll Number (For Kapilash Chatrabash) -->
-              <div class="col-md-6 d-none" id="regCollegeRollWrapper">
-                <div class="contact-input-wrapper">
-                  <input type="text" id="regCollegeRoll" placeholder="College Roll No (e.g. BS24-033)" style="text-transform: uppercase;">
-                  <i data-lucide="graduation-cap"></i>
-                </div>
-              </div>
-            </div>
 
-            <div class="contact-input-wrapper">
-              <input type="text" id="regMac" required placeholder="Device MAC Address (e.g. AA:BB:CC:DD:EE:01)">
-              <i data-lucide="cpu"></i>
-            </div>
-            <div class="form-text text-muted small mt-n2 mb-3">Found under Device Settings -&gt; WiFi MAC Address.</div>
-
-            <div class="contact-input-wrapper mb-3">
-              <select id="regPaymentMethod" required>
-                <option value="" disabled selected>Select Payment Method</option>
-                <option value="O">Online Payment</option>
-                <option value="C">Cash Payment</option>
-              </select>
-              <i data-lucide="indian-rupee"></i>
-            </div>
-
-            <div id="paymentInstructionsBlock" class="mb-4 p-3 rounded-3 border" style="background: rgba(0, 0, 0, 0.02); border-color: var(--card-border) !important;">
-              <h6 class="fw-bold mb-2 text-primary" id="paymentInstructionsTitle"><i data-lucide="qr-code" class="me-2"></i>Pay for Registration</h6>
-              <p class="small text-muted mb-3" id="paymentInstructionsText">Scan the UPI QR code below using any UPI app (GPay, PhonePe, Paytm) to pay for your chosen plan (₹180 Normal / ₹350 Gaming), then upload the payment screenshot.</p>
-              <div class="text-center mb-3" id="qrCodeContainer">
-                <img id="registerQrCode" src="assets/payment_qr.png" alt="Payment UPI QR Code" class="img-fluid rounded border shadow-sm p-1" style="max-height: 180px; display: block; margin: 0 auto 10px auto;">
-                <a id="downloadQrBtn" href="assets/payment_qr.png" download="payment_qr.png" class="btn btn-outline-primary btn-sm mt-1 px-3">
-                  <i data-lucide="download" class="me-1"></i> Download QR Code
-                </a>
+              <div class="contact-input-wrapper">
+                <input type="text" id="regMac" required placeholder="Device MAC Address (e.g. AA:BB:CC:DD:EE:01)">
+                <i data-lucide="cpu"></i>
               </div>
-              <div id="screenshotContainer">
-                <label for="regScreenshot" class="form-label small fw-semibold text-muted">Upload Payment Screenshot *</label>
-                <input type="file" class="form-control" id="regScreenshot" accept="image/*" required>
+              <div class="form-text text-muted small mt-n2 mb-3">
+                <i data-lucide="info" class="me-1" style="width:13px;height:13px;"></i>Found under Device Settings → WiFi / About Phone → WiFi MAC Address. Your details are auto-saved in your browser while you check Settings.
               </div>
-            </div>
 
-            <div class="d-grid">
-              <button type="submit" class="btn btn-accent btn-lg" id="btnRegisterSubmit">
-                Register Connection
-              </button>
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-outline-secondary btn-lg px-3" id="btnRegBack2">
+                  <i data-lucide="arrow-left" style="width:18px;height:18px;"></i> Back
+                </button>
+                <button type="button" class="btn btn-accent btn-lg flex-grow-1" id="btnRegNext2">
+                  Proceed to Payment <i data-lucide="shield-check" class="ms-1" style="width:18px;height:18px;"></i>
+                </button>
+              </div>
             </div>
           </form>
+
+          <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top" style="border-color: var(--card-border) !important;">
+            <span class="small text-muted" id="regDraftIndicator"><i data-lucide="save" class="me-1" style="width:12px;height:12px;"></i>Form auto-saved in browser</span>
+            <button type="button" class="btn btn-link btn-sm text-muted p-0 text-decoration-none" id="btnClearRegDraft">Reset Form</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1b. SEPARATE PAYMENT GATEWAY MODAL -->
+  <div class="modal fade" id="paymentGatewayModal" tabindex="-1" aria-labelledby="paymentGatewayModalLabel" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content glass-card pg-modal-content text-start">
+        <!-- Gateway Header -->
+        <div class="pg-header-bar d-flex justify-content-between align-items-center">
+          <div class="d-flex align-items-center gap-2">
+            <img src="assets/logo.png" alt="PrimeNet" style="height: 28px; width: auto;">
+            <div>
+              <div class="fw-bold d-flex align-items-center gap-1" style="font-size: 0.95rem;">
+                <span>PrimeNet Pay</span>
+                <span class="badge bg-success-subtle text-success" style="font-size: 0.65rem;"><i data-lucide="shield-check" style="width:10px;height:10px;" class="me-1"></i>Verified</span>
+              </div>
+              <div class="small text-muted" id="pgSessionLabel" style="font-size: 0.72rem;">Session: Dec 2026 - May 2027</div>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="pg-timer-pill" id="pgTimerBadge" title="Complete payment within this time">
+              <i data-lucide="clock" style="width:13px;height:13px;"></i>
+              <span id="pgTimerText">10:00</span>
+            </span>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+        </div>
+
+        <div class="modal-body p-4">
+          <div class="alert alert-danger d-none" id="pgAlert" role="alert"></div>
+          <div class="alert alert-success d-none" id="pgSuccessAlert" role="alert"></div>
+
+          <!-- Customer & Amount Summary -->
+          <div class="p-3 rounded-3 border mb-3 d-flex justify-content-between align-items-center" style="background: var(--surface-2); border-color: var(--card-border) !important;">
+            <div>
+              <div class="small text-muted" style="font-size: 0.72rem;">PAYING AS</div>
+              <div class="fw-bold text-light-contrast" id="pgCustomerName">Student Name</div>
+              <div class="small text-muted" id="pgCustomerMeta">Hostel • Room</div>
+            </div>
+            <div class="text-end">
+              <div class="small text-muted" style="font-size: 0.72rem;">AMOUNT</div>
+              <div class="fs-4 fw-bold text-primary" id="pgAmountDisplay">₹180</div>
+            </div>
+          </div>
+
+          <!-- Plan Selector (Popular 180 vs Gaming 350) -->
+          <label class="form-label small fw-bold text-muted mb-2">1. Choose 6-Month Plan</label>
+          <div class="pg-plan-grid mb-3">
+            <button type="button" class="pg-plan-card active" id="pgPlan180" data-plan="180">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="badge bg-primary-subtle text-primary" style="font-size: 0.65rem;">POPULAR</span>
+                <span class="fw-bold text-primary">₹180</span>
+              </div>
+              <div class="fw-bold small text-light-contrast">Normal Plan</div>
+              <div class="text-muted" style="font-size: 0.72rem;">6 Months · High Speed</div>
+            </button>
+            <button type="button" class="pg-plan-card gaming" id="pgPlan350" data-plan="350">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="badge bg-info-subtle text-info" style="font-size: 0.65rem;">GAMING</span>
+                <span class="fw-bold" style="color:#a78bfa;">₹350</span>
+              </div>
+              <div class="fw-bold small text-light-contrast">Gaming Plan</div>
+              <div class="text-muted" style="font-size: 0.72rem;">6 Months · Low Latency</div>
+            </button>
+          </div>
+
+          <!-- Payment Method -->
+          <div class="contact-input-wrapper mb-3">
+            <select id="pgPaymentMethod" required>
+              <option value="O" selected>Online UPI Payment (Scan QR)</option>
+              <option value="C">Cash Payment (Pay to Admin)</option>
+            </select>
+            <i data-lucide="indian-rupee"></i>
+          </div>
+
+          <!-- PrimeNet Branded QR Container (Online) -->
+          <div id="pgOnlineSection">
+            <div class="primenet-qr-card mb-3">
+              <div class="primenet-qr-brand">
+                <span class="primenet-qr-brand-name">PrimeNet</span>
+                <span class="primenet-qr-amount-badge" id="pgQrAmountBadge">₹180</span>
+              </div>
+              <div class="primenet-qr-img-wrap">
+                <img id="pgQrImage" src="assets/qr_180.jpg" alt="PrimeNet UPI QR Code">
+              </div>
+              <div class="mt-2" style="font-size: 0.74rem; color: #475569; font-weight: 600;">
+                Scan with GPay, PhonePe, Paytm or any UPI App
+              </div>
+              <div class="mt-1" style="font-size: 0.7rem; color: #64748b;">
+                UPI ID: <code>8260452263@okbizaxis</code>
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-center gap-2 mb-3">
+              <a id="pgDownloadQrBtn" href="assets/qr_180.jpg" download="PrimeNet_QR_180.jpg" class="btn btn-outline-primary btn-sm px-3">
+                <i data-lucide="download" class="me-1" style="width:14px;height:14px;"></i> Download QR
+              </a>
+              <a id="pgUpiIntentBtn" href="upi://pay?pa=8260452263@okbizaxis&pn=PRIMENET&am=180&cu=INR" class="btn btn-primary btn-sm px-3">
+                <i data-lucide="smartphone" class="me-1" style="width:14px;height:14px;"></i> Open UPI App
+              </a>
+            </div>
+
+            <div class="mb-3">
+              <label for="pgScreenshot" class="form-label small fw-semibold text-muted">2. Upload Payment Screenshot / Proof *</label>
+              <input type="file" class="form-control" id="pgScreenshot" accept="image/*" required>
+              <div id="pgProofPreviewWrap" class="mt-2 text-center d-none">
+                <img id="pgProofPreview" class="pg-proof-preview" alt="Payment Proof Preview">
+              </div>
+            </div>
+          </div>
+
+          <!-- Cash Instructions (Hidden unless Cash selected) -->
+          <div id="pgCashSection" class="d-none mb-3 p-3 rounded-3 border" style="background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.3) !important;">
+            <h6 class="fw-bold text-success mb-1"><i data-lucide="banknote" class="me-1"></i>Cash Payment Selected</h6>
+            <p class="small text-muted mb-0">Please pay <strong id="pgCashAmount">₹180</strong> in cash to the hostel administrator. Your connection will be activated once confirmed.</p>
+          </div>
+
+          <div class="d-flex gap-2 mt-2">
+            <button type="button" class="btn btn-outline-secondary btn-lg px-3" id="btnPgBack">
+              <i data-lucide="arrow-left" style="width:18px;height:18px;"></i> Edit
+            </button>
+            <button type="button" class="btn btn-accent btn-lg flex-grow-1 fw-bold" id="btnPgSubmit">
+              <i data-lucide="check-circle" class="me-1" style="width:18px;height:18px;"></i> Complete Registration
+            </button>
+          </div>
         </div>
       </div>
     </div>
