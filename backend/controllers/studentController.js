@@ -701,6 +701,10 @@ exports.updatePaymentStatus = async (req, res) => {
     }
 
     student.payment_status = payment_status;
+    if (payment_status === 'Admin Account') {
+      const sessionCfg = await getActiveSessionConfig();
+      student.current_session = sessionCfg.current_session;
+    }
     await student.save();
 
     return res.status(200).json({ message: `Student payment status updated to ${payment_status} successfully.` });
@@ -958,6 +962,10 @@ exports.editStudent = async (req, res) => {
     student.mac_address_3 = normalizedMac3;
     student.mac_address_4 = normalizedMac4;
     student.payment_status = cleanPaymentStatus;
+    if (cleanPaymentStatus === 'Admin Account') {
+      const sessionCfg = await getActiveSessionConfig();
+      student.current_session = sessionCfg.current_session;
+    }
     student.pay_later_date = cleanPayLaterDate ? new Date(cleanPayLaterDate) : null;
     student.status = cleanStatus;
     student.payment_method = cleanPaymentMethod;
@@ -1075,9 +1083,14 @@ exports.getStats = async (req, res) => {
 
     const baseFilter = scope !== 'all' ? { hostel_id: scope } : {};
     const requestedSession = (req.query.session || 'all').trim();
-    const filter = (requestedSession && requestedSession !== 'all')
-      ? { ...baseFilter, current_session: requestedSession }
-      : baseFilter;
+    let filter = baseFilter;
+    if (requestedSession && requestedSession !== 'all') {
+      if (requestedSession === activeSession) {
+        filter = { ...baseFilter, $or: [{ current_session: requestedSession }, { payment_status: 'Admin Account' }] };
+      } else {
+        filter = { ...baseFilter, current_session: requestedSession };
+      }
+    }
 
     const pendingFilter = { ...filter, status: 'Pending' };
     const acceptedFilter = { ...filter, status: 'Accepted' };

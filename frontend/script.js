@@ -1624,7 +1624,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="ms-2 me-auto">
           <div class="fw-bold d-flex align-items-center flex-wrap gap-1">${act.name} ${typeTag}</div>
           <span class="small text-muted">${act.hostel_id === 'mahima' ? 'Mahima' : 'Kapilash'} • Room ${act.room_number} ${act.room_type ? `(${act.room_type})` : ''}</span>
-          <div class="small text-muted" style="font-size: 0.75rem;">${isRenewal ? 'Recharged' : 'Registered'}: ${timeStr} • <span class="text-info">${act.current_session || previousSessionName}</span></div>
+          <div class="small text-muted" style="font-size: 0.75rem;">${isRenewal ? 'Renewed' : 'Reg'}: ${timeStr}</div>
         </div>
         ${statusBadge}
       `;
@@ -1644,13 +1644,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const sortVal = sortFilter ? sortFilter.value : 'newest';
 
     let filtered = allStudents.filter(student => {
-      // 0. Session Filter Match
+      // 0. Session Filter Match (Admin Accounts always appear in Current/Next session)
       const studentSess = student.current_session || previousSessionName;
       let matchesSession = true;
       if (currentSessionFilter === 'current') {
-        matchesSession = (studentSess === activeSessionName);
+        matchesSession = (studentSess === activeSessionName || student.payment_status === 'Admin Account');
       } else if (currentSessionFilter === 'previous') {
-        matchesSession = (studentSess !== activeSessionName);
+        matchesSession = (studentSess !== activeSessionName && student.payment_status !== 'Admin Account');
       }
 
       // 1. Search Query Match
@@ -1781,13 +1781,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const studentSess = student.current_session || previousSessionName;
       const isCurrentSess = studentSess === activeSessionName;
-      const sessionBadge = isCurrentSess
-        ? `<span class="badge-session-active" title="Active Session">${studentSess}</span>`
-        : `<span class="badge-session-prev" title="Previous Session">${studentSess}</span>`;
 
       const adminAccountBadge = student.payment_status === 'Admin Account'
         ? `<span class="badge bg-info-subtle text-info border border-info-subtle" style="font-size:0.68rem;" title="Created by Admin — No renewal required">🛡️ Admin Account (No Renewal)</span>`
         : '';
+
+      const displayDateObj = new Date((isRenewal && student.last_recharged_at) ? student.last_recharged_at : student.created_at);
+      const displayDateStr = `${displayDateObj.toLocaleDateString()} ${displayDateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      const displayDateLabel = (isRenewal && student.last_recharged_at) ? `Renewed: ${displayDateStr}` : `Reg: ${displayDateStr}`;
 
       const adminNoteBlock = student.admin_note
         ? `<div class="mt-1 px-2 py-1 rounded-2 small" style="background: rgba(245, 158, 11, 0.12); border-left: 3px solid #f59e0b; color: var(--text-color); font-size: 0.74rem;"><i data-lucide="sticky-note" class="me-1 text-warning" style="width:12px;height:12px;"></i>${student.admin_note}</div>`
@@ -1804,10 +1805,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ${customerTypeBadge}
             ${adminAccountBadge}
           </div>
-          <div class="d-flex flex-wrap align-items-center gap-1.5">
-            ${sessionBadge}
-            <span class="text-muted small" style="font-size: 0.72rem;">${new Date(student.created_at).toLocaleDateString()}</span>
-          </div>
+          <div class="text-muted small" style="font-size: 0.72rem;">${displayDateLabel}</div>
           ${adminNoteBlock}
           ${payLaterBadge}
         </td>
@@ -1870,9 +1868,9 @@ document.addEventListener('DOMContentLoaded', () => {
               </button>
             ` : ''}
             ${student.screenshot_url ? `
-              <a href="${student.screenshot_url}" target="_blank" class="btn btn-sm btn-outline-info" title="View Payment Screenshot">
+              <button type="button" class="btn btn-sm btn-outline-info action-view-ss" data-id="${student.id}" title="View Payment Screenshot">
                 <i data-lucide="eye" style="width: 15px; height: 15px;"></i>
-              </a>
+              </button>
             ` : ''}
             <button class="btn btn-sm btn-outline-primary action-edit" data-id="${student.id}" title="Edit Registration">
               <i data-lucide="edit" style="width: 15px; height: 15px;"></i>
@@ -1951,6 +1949,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.querySelectorAll('.action-transfer-session').forEach(btn => {
       btn.addEventListener('click', () => transferStudentSession(btn.dataset.id, btn.dataset.target));
+    });
+
+    document.querySelectorAll('.action-view-ss').forEach(btn => {
+      btn.addEventListener('click', () => openScreenshotModal(btn.dataset.id));
     });
 
     document.querySelectorAll('.action-message').forEach(btn => {
@@ -2593,35 +2595,130 @@ document.addEventListener('DOMContentLoaded', () => {
       });
   });
 
-  // Download registrations CSV (respects Hostel & Session)
-  btnExportCsv.addEventListener('click', async () => {
-    toggleSpinner(true);
-    try {
-      const params = new URLSearchParams();
-      if (currentHostelFilter && currentHostelFilter !== 'all') params.set('hostel', currentHostelFilter);
-      const sessionVal = getResolvedSessionQueryValue();
-      if (sessionVal && sessionVal !== 'all') params.set('session', sessionVal);
-      const queryStr = params.toString() ? `?${params.toString()}` : '';
+  // Custom Filtered Export CSV Modal
+  const exportCsvModalEl = document.getElementById('exportCsvModal');
+  const exportCsvModal = exportCsvModalEl ? bootstrap.Modal.getOrCreateInstance(exportCsvModalEl) : null;
+  const csvFilterHostel = document.getElementById('csvFilterHostel');
+  const csvFilterSession = document.getElementById('csvFilterSession');
+  const csvFilterType = document.getElementById('csvFilterType');
+  const csvFilterStatus = document.getElementById('csvFilterStatus');
+  const csvFilterPayment = document.getElementById('csvFilterPayment');
+  const csvPreviewCount = document.getElementById('csvPreviewCount');
+  const btnConfirmExportCsv = document.getElementById('btnConfirmExportCsv');
+  let csvFilteredDataset = [];
 
-      const response = await fetch(`${API_BASE}/students/export-csv${queryStr}`, {
-        method: 'GET',
-        headers: getAuthHeaders()
-      });
+  async function computeCsvDataset() {
+    if (!csvFilterHostel || !csvFilterSession) return;
+    const hostelVal = csvFilterHostel.value;
+    const sessionVal = csvFilterSession.value;
+    const typeVal = csvFilterType ? csvFilterType.value : 'All';
+    const statusVal = csvFilterStatus ? csvFilterStatus.value : 'All';
+    const paymentVal = csvFilterPayment ? csvFilterPayment.value : 'All';
 
-      if (!response.ok) throw new Error('Failed to generate CSV export.');
-
-      const csv = await response.text();
-      const hostelLabel = currentHostelFilter === 'all' ? 'all_hostels' : currentHostelFilter;
-      const sessionSlug = (sessionVal && sessionVal !== 'all') ? `_${sessionVal.replace(/[^a-zA-Z0-9]+/g, '_').toLowerCase()}` : '';
-      const filename = `primenet_students_${hostelLabel}${sessionSlug}.csv`;
-      triggerFileDownload(csv, filename, 'text/csv');
-      showToast(`CSV export (${currentHostelFilter === 'all' ? 'All Hostels' : currentHostelFilter}) downloaded successfully.`);
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      toggleSpinner(false);
+    let sourceStudents = allStudents;
+    if (hostelVal !== currentHostelFilter) {
+      try {
+        const param = hostelVal !== 'all' ? `?hostel=${encodeURIComponent(hostelVal)}` : '';
+        const res = await fetch(`${API_BASE}/students${param}`, { headers: getAuthHeaders() });
+        if (res.ok) sourceStudents = await res.json();
+      } catch (e) {
+        console.error('Failed to fetch students for CSV preview:', e);
+      }
     }
+
+    csvFilteredDataset = sourceStudents.filter(s => {
+      const sess = s.current_session || previousSessionName;
+      let okSession = true;
+      if (sessionVal === 'current') okSession = (sess === activeSessionName || s.payment_status === 'Admin Account');
+      else if (sessionVal === 'previous') okSession = (sess !== activeSessionName && s.payment_status !== 'Admin Account');
+
+      const sType = s.customer_type || 'new';
+      const okType = (typeVal === 'All') || (sType === typeVal);
+      const okStatus = (statusVal === 'All') || (s.status === statusVal);
+      const okPayment = (paymentVal === 'All') || (s.payment_status === paymentVal);
+      return okSession && okType && okStatus && okPayment;
+    });
+
+    if (csvPreviewCount) {
+      csvPreviewCount.textContent = `${csvFilteredDataset.length} student${csvFilteredDataset.length === 1 ? '' : 's'}`;
+    }
+  }
+
+  if (exportCsvModalEl) {
+    exportCsvModalEl.addEventListener('show.bs.modal', () => {
+      if (csvFilterHostel) {
+        if (adminHostelAccess !== 'all') {
+          csvFilterHostel.value = adminHostelAccess;
+          csvFilterHostel.disabled = true;
+        } else {
+          csvFilterHostel.disabled = false;
+          csvFilterHostel.value = currentHostelFilter || 'all';
+        }
+      }
+      if (csvFilterSession) {
+        csvFilterSession.value = currentSessionFilter || 'current';
+        const optCur = csvFilterSession.querySelector('option[value="current"]');
+        const optPrev = csvFilterSession.querySelector('option[value="previous"]');
+        if (optCur) optCur.textContent = `Next: ${activeSessionName}`;
+        if (optPrev) optPrev.textContent = `Prev: ${previousSessionName}`;
+      }
+      if (csvFilterType && filterCustomerType) csvFilterType.value = filterCustomerType.value;
+      if (csvFilterStatus && filterStatus) csvFilterStatus.value = filterStatus.value;
+      if (csvFilterPayment && filterPaymentStatus) csvFilterPayment.value = filterPaymentStatus.value;
+      computeCsvDataset();
+    });
+  }
+
+  [csvFilterHostel, csvFilterSession, csvFilterType, csvFilterStatus, csvFilterPayment].forEach(el => {
+    if (el) el.addEventListener('change', computeCsvDataset);
   });
+
+  if (btnConfirmExportCsv) {
+    btnConfirmExportCsv.addEventListener('click', () => {
+      if (csvFilteredDataset.length === 0) {
+        showToast('No matching records to export.', 'error');
+        return;
+      }
+
+      const selectedCols = Array.from(document.querySelectorAll('.csv-col-cb:checked')).map(cb => cb.value);
+      if (selectedCols.length === 0) {
+        showToast('Please select at least one column to export.', 'error');
+        return;
+      }
+
+      const escapeCsv = (val) => {
+        if (val === null || val === undefined) return '';
+        const str = String(val);
+        return (str.includes(',') || str.includes('"') || str.includes('\n')) ? `"${str.replace(/"/g, '""')}"` : str;
+      };
+
+      const colDefs = {
+        hostel: { header: 'Hostel', get: r => r.hostel_name },
+        type: { header: 'Customer Type', get: r => (r.customer_type === 'renewal' ? `Renewal (${r.recharge_count || 2}x)` : 'New') },
+        name: { header: 'Name', get: r => r.name },
+        roll: { header: 'College Roll No', get: r => r.college_roll_no || 'N/A' },
+        mobile: { header: 'Mobile Number', get: r => r.mobile },
+        email: { header: 'Email', get: r => r.email },
+        room: { header: 'Room Details', get: r => `${r.room_number}${r.room_type ? ` (Type ${r.room_type})` : ''}` },
+        macs: { header: 'MAC Addresses', get: r => [r.mac_address, r.mac_address_2, r.mac_address_3, r.mac_address_4].filter(Boolean).join(' | ') },
+        payment: { header: 'Payment Status', get: r => `${r.payment_status} (${r.payment_method === 'C' ? 'Cash' : 'Online'})` },
+        status: { header: 'Status', get: r => r.status },
+        note: { header: 'Admin Note', get: r => r.admin_note || '' },
+        date: { header: 'Reg / Renewal Date', get: r => new Date((r.customer_type === 'renewal' && r.last_recharged_at) ? r.last_recharged_at : r.created_at).toLocaleString() }
+      };
+
+      const headers = selectedCols.map(c => colDefs[c].header).join(',');
+      const rows = csvFilteredDataset.map(r => selectedCols.map(c => escapeCsv(colDefs[c].get(r))).join(','));
+      const csvContent = [headers, ...rows].join('\r\n');
+
+      const hostelLabel = csvFilterHostel ? csvFilterHostel.value : 'all';
+      const sessLabel = csvFilterSession ? csvFilterSession.value : 'all';
+      const filename = `primenet_${hostelLabel}_${sessLabel}.csv`;
+      triggerFileDownload(csvContent, filename, 'text/csv');
+      if (exportCsvModal) exportCsvModal.hide();
+      showToast(`Exported ${csvFilteredDataset.length} filtered records to CSV!`);
+    });
+  }
 
   // Toggle Speed Test Availability (Admin only)
   if (btnToggleSpeedtest) {

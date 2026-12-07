@@ -804,7 +804,7 @@
           <button class="btn btn-primary btn-sm" type="button" id="btnOpenCopyMacModal" data-bs-toggle="modal" data-bs-target="#copyMacModal">
             <i data-lucide="copy" class="me-1"></i> Copy MACs
           </button>
-          <button class="btn btn-accent btn-sm" id="btnExportCsv">
+          <button class="btn btn-accent btn-sm" id="btnExportCsv" data-bs-toggle="modal" data-bs-target="#exportCsvModal">
             <i data-lucide="file-spreadsheet" class="me-1"></i> Export CSV
           </button>
           <button class="btn btn-danger btn-sm" id="btnDashboardLogout" title="Log out from Admin session">
@@ -1927,24 +1927,24 @@
     </div>
   </div>
 
-  <!-- 6. SCREENSHOT VIEW MODAL -->
+  <!-- 6. SCREENSHOT VIEW MODAL (Compact Popup) -->
   <div class="modal fade" id="screenshotViewModal" tabindex="-1" aria-labelledby="screenshotViewModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content glass-card text-start">
         <div class="modal-header border-0 pb-0">
-          <h5 class="modal-title fs-4 fw-bold" id="screenshotViewModalLabel">
-            <i data-lucide="file-check" class="me-2 text-primary"></i>Payment Verification Proof
+          <h5 class="modal-title fs-5 fw-bold" id="screenshotViewModalLabel">
+            <i data-lucide="file-check" class="me-2 text-primary"></i>Payment Proof
           </h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
-        <div class="modal-body text-center py-4 position-relative" style="min-height: 250px;">
+        <div class="modal-body text-center py-3 position-relative" style="min-height: 180px;">
           <div id="screenshotSpinner" class="position-absolute top-50 start-50 translate-middle d-flex flex-column align-items-center">
             <div class="spinner-border text-primary mb-2" role="status">
               <span class="visually-hidden">Loading screenshot...</span>
             </div>
             <span class="text-muted small">Loading image...</span>
           </div>
-          <img id="screenshotViewImg" src="" alt="Payment Screenshot" class="img-fluid rounded border shadow-sm d-none" style="max-height: 550px; width: 100%; object-fit: contain;">
+          <img id="screenshotViewImg" src="" alt="Payment Screenshot" class="img-fluid rounded border shadow-sm d-none" style="max-height: 360px; width: 100%; object-fit: contain;">
           <div id="screenshotError" class="d-none py-5 text-center text-danger">
             <i data-lucide="alert-triangle" class="mb-3 d-block mx-auto" style="width: 48px; height: 48px;"></i>
             <p class="mb-0 fw-bold">Failed to load payment screenshot.</p>
@@ -1955,6 +1955,94 @@
             <i data-lucide="external-link" class="me-2"></i> Open Full Size
           </a>
           <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6b. CUSTOM FILTERED EXPORT CSV MODAL -->
+  <div class="modal fade" id="exportCsvModal" tabindex="-1" aria-labelledby="exportCsvModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content glass-card text-start">
+        <div class="modal-header border-0 pb-0">
+          <div>
+            <h5 class="modal-title fs-5 fw-bold" id="exportCsvModalLabel"><i data-lucide="file-spreadsheet" class="me-2 text-primary"></i>Export Filtered CSV</h5>
+            <div class="small text-muted">Filter records and choose which columns to include.</div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body py-3">
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label small fw-bold text-muted mb-1">Hostel</label>
+              <select id="csvFilterHostel" class="form-select form-select-sm">
+                <option value="all">All Hostels</option>
+                <option value="mahima">Mahima Chatrabash</option>
+                <option value="kapilash">Kapilash Chatrabash</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-bold text-muted mb-1">Session</label>
+              <select id="csvFilterSession" class="form-select form-select-sm">
+                <option value="current">Next / Current Session</option>
+                <option value="previous">Previous Session</option>
+                <option value="all">All Sessions</option>
+              </select>
+            </div>
+            <div class="col-4">
+              <label class="form-label small fw-bold text-muted mb-1">Type</label>
+              <select id="csvFilterType" class="form-select form-select-sm">
+                <option value="All">All</option>
+                <option value="renewal">Renewals</option>
+                <option value="new">New</option>
+              </select>
+            </div>
+            <div class="col-4">
+              <label class="form-label small fw-bold text-muted mb-1">Status</label>
+              <select id="csvFilterStatus" class="form-select form-select-sm">
+                <option value="All">All</option>
+                <option value="Accepted">Accepted</option>
+                <option value="Pending">Pending</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+            </div>
+            <div class="col-4">
+              <label class="form-label small fw-bold text-muted mb-1">Payment</label>
+              <select id="csvFilterPayment" class="form-select form-select-sm">
+                <option value="All">All</option>
+                <option value="Paid">Paid</option>
+                <option value="Unpaid">Unpaid</option>
+                <option value="Admin Account">Admin Account</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="form-label small fw-bold text-muted mb-2">Columns to Include</label>
+          <div class="row g-2 mb-3 small">
+            <div class="col-4"><div class="form-check"><input class="form-check-input csv-col-cb" type="checkbox" value="hostel" id="csvColHostel" checked><label class="form-check-label" for="csvColHostel">Hostel</label></div></div>
+            <div class="col-4"><div class="form-check"><input class="form-check-input csv-col-cb" type="checkbox" value="type" id="csvColType" checked><label class="form-check-label" for="csvColType">Type/Renewal</label></div></div>
+            <div class="col-4"><div class="form-check"><input class="form-check-input csv-col-cb" type="checkbox" value="name" id="csvColName" checked><label class="form-check-label" for="csvColName">Name</label></div></div>
+            <div class="col-4"><div class="form-check"><input class="form-check-input csv-col-cb" type="checkbox" value="roll" id="csvColRoll" checked><label class="form-check-label" for="csvColRoll">Roll No</label></div></div>
+            <div class="col-4"><div class="form-check"><input class="form-check-input csv-col-cb" type="checkbox" value="mobile" id="csvColMobile" checked><label class="form-check-label" for="csvColMobile">Mobile</label></div></div>
+            <div class="col-4"><div class="form-check"><input class="form-check-input csv-col-cb" type="checkbox" value="email" id="csvColEmail" checked><label class="form-check-label" for="csvColEmail">Email</label></div></div>
+            <div class="col-4"><div class="form-check"><input class="form-check-input csv-col-cb" type="checkbox" value="room" id="csvColRoom" checked><label class="form-check-label" for="csvColRoom">Room Info</label></div></div>
+            <div class="col-4"><div class="form-check"><input class="form-check-input csv-col-cb" type="checkbox" value="macs" id="csvColMacs" checked><label class="form-check-label" for="csvColMacs">MACs</label></div></div>
+            <div class="col-4"><div class="form-check"><input class="form-check-input csv-col-cb" type="checkbox" value="payment" id="csvColPayment" checked><label class="form-check-label" for="csvColPayment">Payment</label></div></div>
+            <div class="col-4"><div class="form-check"><input class="form-check-input csv-col-cb" type="checkbox" value="status" id="csvColStatus" checked><label class="form-check-label" for="csvColStatus">Status</label></div></div>
+            <div class="col-4"><div class="form-check"><input class="form-check-input csv-col-cb" type="checkbox" value="note" id="csvColNote" checked><label class="form-check-label" for="csvColNote">Admin Note</label></div></div>
+            <div class="col-4"><div class="form-check"><input class="form-check-input csv-col-cb" type="checkbox" value="date" id="csvColDate" checked><label class="form-check-label" for="csvColDate">Date/Time</label></div></div>
+          </div>
+
+          <div class="p-2.5 rounded-3 border mb-3 d-flex justify-content-between align-items-center" style="background: var(--surface-2); border-color: var(--card-border) !important;">
+            <span class="small text-muted fw-semibold">Matching records:</span>
+            <span class="badge bg-primary-subtle text-primary fs-6" id="csvPreviewCount">0</span>
+          </div>
+
+          <div class="d-grid">
+            <button type="button" class="btn btn-accent btn-lg fw-bold" id="btnConfirmExportCsv">
+              <i data-lucide="download" class="me-1"></i> Download CSV
+            </button>
+          </div>
         </div>
       </div>
     </div>
