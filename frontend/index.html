@@ -801,23 +801,9 @@
           <button class="btn btn-outline-primary btn-sm" id="btnExportMac">
             <i data-lucide="download" class="me-1"></i> Export MACs
           </button>
-          <div class="dropdown d-inline-block">
-            <button class="btn btn-outline-primary btn-sm dropdown-toggle" type="button" id="btnCopyAllMacDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-              <i data-lucide="copy" class="me-1"></i> Copy MACs
-            </button>
-            <ul class="dropdown-menu dropdown-menu-glass shadow" aria-labelledby="btnCopyAllMacDropdown">
-              <li class="dropdown-header small text-primary fw-bold" id="copySessionHeader">Next Session (Dec 2026 - May 2027)</li>
-              <li><a class="dropdown-item fw-semibold" href="#" id="optCopyCurrentSessionStudents"><i data-lucide="calendar-check" class="me-2 text-success"></i>Next Session Student MACs</a></li>
-              <li><a class="dropdown-item fw-semibold" href="#" id="optCopyCurrentSessionCombined"><i data-lucide="layers" class="me-2 text-primary"></i>Next Session All Combined</a></li>
-              <li><hr class="dropdown-divider"></li>
-              <li class="dropdown-header small text-muted fw-bold">All / Other MACs</li>
-              <li><a class="dropdown-item" href="#" id="optCopyStudents"><i data-lucide="graduation-cap" class="me-2 text-primary"></i>All-Time Student MACs</a></li>
-              <li><a class="dropdown-item" href="#" id="optCopyNecessary"><i data-lucide="server" class="me-2 text-info"></i>Necessary MACs</a></li>
-              <li><a class="dropdown-item" href="#" id="optCopyGuest"><i data-lucide="users" class="me-2 text-success"></i>Guest MACs</a></li>
-              <li><hr class="dropdown-divider"></li>
-              <li><a class="dropdown-item" href="#" id="optCopyCombined"><i data-lucide="layers" class="me-2 text-warning"></i>All Combined (All-Time)</a></li>
-            </ul>
-          </div>
+          <button class="btn btn-primary btn-sm" type="button" id="btnOpenCopyMacModal" data-bs-toggle="modal" data-bs-target="#copyMacModal">
+            <i data-lucide="copy" class="me-1"></i> Copy MACs
+          </button>
           <button class="btn btn-accent btn-sm" id="btnExportCsv">
             <i data-lucide="file-spreadsheet" class="me-1"></i> Export CSV
           </button>
@@ -873,6 +859,9 @@
           <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2.5 py-1.5" id="badgePrevSessionSummary">
             <i data-lucide="history" class="me-1" style="width:13px;height:13px;"></i>Previous Session (<span id="lblPrevSessionName">Jun 2026 - Nov 2026</span>): <strong id="statPrevSessionTotal">0</strong>
           </span>
+          <button type="button" class="btn btn-sm btn-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1 fw-semibold" id="btnQuickPendingRenewals" title="Click to filter Pending Renewals for approval">
+            <i data-lucide="refresh-cw" class="me-1" style="width:13px;height:13px;"></i>Pending Renewals: <strong id="statCurrentSessionPendingRenewals">0</strong>
+          </button>
         </div>
         <div class="small text-muted fw-semibold">
           <i data-lucide="cpu" class="me-1 text-success" style="width:14px;height:14px;"></i>Next Session Active MACs: <strong class="text-success" id="statCurrentSessionActiveMacs">0</strong>
@@ -940,14 +929,32 @@
         <div class="row g-3 align-items-end">
           <div class="col-md-3">
             <label class="form-label small text-muted">Search Records</label>
-            <input type="text" class="form-control" id="searchBar" placeholder="Search by name, room, MAC...">
+            <input type="text" class="form-control" id="searchBar" placeholder="Search by name, room, MAC, note...">
           </div>
           <div class="col-sm-6 col-md-2">
-            <label class="form-label small text-muted">Customer Type</label>
+            <label class="form-label small text-muted">Renewal / Type</label>
             <select class="form-select" id="filterCustomerType">
               <option value="All">All Customers</option>
-              <option value="new">New Customer</option>
-              <option value="renewal">Existing / Renewal (2nd+)</option>
+              <option value="renewal">🔄 Renewals Only</option>
+              <option value="new">🆕 New Customers</option>
+            </select>
+          </div>
+          <div class="col-sm-6 col-md-2">
+            <label class="form-label small text-muted">Filter Status</label>
+            <select class="form-select" id="filterStatus">
+              <option value="All">All Statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="Accepted">Accepted</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+          <div class="col-sm-6 col-md-2">
+            <label class="form-label small text-muted">Payment / Account</label>
+            <select class="form-select" id="filterPaymentStatus">
+              <option value="All">All Payments</option>
+              <option value="Paid">Paid</option>
+              <option value="Unpaid">Unpaid</option>
+              <option value="Admin Account">Admin Account (No Renewal)</option>
             </select>
           </div>
           <div class="col-sm-6 col-md-2">
@@ -961,34 +968,16 @@
               <option value="room_desc">Room (Desc)</option>
             </select>
           </div>
-          <div class="col-sm-6 col-md-2">
-            <label class="form-label small text-muted">Filter Status</label>
-            <select class="form-select" id="filterStatus">
-              <option value="All">All Statuses</option>
-              <option value="Pending">Pending</option>
-              <option value="Accepted">Accepted</option>
-              <option value="Rejected">Rejected</option>
-            </select>
-          </div>
-          <div class="col-sm-6 col-md-2">
-            <label class="form-label small text-muted">Payment Method</label>
-            <select class="form-select" id="filterPaymentMethod">
-              <option value="All">All Methods</option>
-              <option value="O">Online (O)</option>
-              <option value="C">Cash (C)</option>
-            </select>
-          </div>
           <div class="col-md-1 d-grid">
             <button class="btn btn-outline-primary" id="btnClearFilters" title="Clear Filters">
               <i data-lucide="rotate-ccw"></i>
             </button>
           </div>
           <div class="col-12 d-none">
-            <select class="form-select" id="filterPaymentStatus">
-              <option value="All">All Payments</option>
-              <option value="Paid">Paid</option>
-              <option value="Unpaid">Unpaid</option>
-              <option value="Partially Paid">Partially Paid</option>
+            <select class="form-select" id="filterPaymentMethod">
+              <option value="All">All Methods</option>
+              <option value="O">Online (O)</option>
+              <option value="C">Cash (C)</option>
             </select>
           </div>
         </div>
@@ -1682,8 +1671,8 @@
                 <div class="contact-input-wrapper">
                   <select id="editPaymentStatus" required>
                     <option value="Unpaid">Unpaid</option>
-                    <option value="Partially Paid">Partially Paid</option>
                     <option value="Paid">Paid</option>
+                    <option value="Admin Account">Admin Account (No Renewal)</option>
                   </select>
                   <i data-lucide="indian-rupee"></i>
                 </div>
@@ -1738,6 +1727,86 @@
               </button>
             </div>
           </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3b. ORGANIZED COPY MAC ADDRESSES MODAL -->
+  <div class="modal fade" id="copyMacModal" tabindex="-1" aria-labelledby="copyMacModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content glass-card text-start">
+        <div class="modal-header border-0 pb-0">
+          <div>
+            <h5 class="modal-title fs-4 fw-bold" id="copyMacModalLabel"><i data-lucide="copy" class="me-2 text-primary"></i>Copy MAC Addresses</h5>
+            <div class="small text-muted">Choose hostel, session, and MAC type to copy for router filter.</div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body py-4">
+          <div class="mb-3">
+            <label class="form-label small fw-bold text-muted">1. Select Hostel</label>
+            <select id="copyMacHostelSelect" class="form-select fw-semibold">
+              <option value="mahima">🏢 Mahima Chatrabash (New Hostel)</option>
+              <option value="kapilash">🏛️ Kapilash Chatrabash (Old Hostel)</option>
+              <option value="all">🌐 Both Hostels (All)</option>
+            </select>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-bold text-muted">2. Select Session</label>
+            <select id="copyMacSessionSelect" class="form-select fw-semibold">
+              <option value="current" selected>🚀 Next Session (Dec 2026 - May 2027)</option>
+              <option value="previous">📦 Previous Session (Jun 2026 - Nov 2026)</option>
+              <option value="all">📅 All Sessions</option>
+            </select>
+            <div class="form-text small text-muted">Note: Accepted <strong>Admin Account</strong> MACs are automatically included since they do not require renewal.</div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-bold text-muted">3. What to Copy</label>
+            <select id="copyMacTypeSelect" class="form-select fw-semibold">
+              <option value="students" selected>🎓 Accepted Student MACs</option>
+              <option value="combined">🧩 All Combined (Students + Necessary + Guest)</option>
+              <option value="necessary">🖥️ Necessary MACs Only</option>
+              <option value="guest">👥 Guest MACs Only</option>
+            </select>
+          </div>
+
+          <div class="p-3 rounded-3 border mb-3 d-flex justify-content-between align-items-center" style="background: var(--surface-2); border-color: var(--card-border) !important;">
+            <span class="small text-muted fw-semibold">Ready to copy:</span>
+            <span class="badge bg-primary-subtle text-primary fs-6" id="copyMacPreviewCount">0 MACs</span>
+          </div>
+
+          <div class="d-grid">
+            <button type="button" class="btn btn-accent btn-lg fw-bold" id="btnConfirmCopyMacs">
+              <i data-lucide="clipboard-copy" class="me-1"></i> Copy MACs to Clipboard
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3c. STUDENT ADMIN NOTE MODAL -->
+  <div class="modal fade" id="noteModal" tabindex="-1" aria-labelledby="noteModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content glass-card text-start">
+        <div class="modal-header border-0 pb-0">
+          <div>
+            <h5 class="modal-title fs-5 fw-bold" id="noteModalLabel"><i data-lucide="sticky-note" class="me-2 text-warning"></i>Student Note</h5>
+            <div class="small text-muted" id="noteStudentNameLabel">Student</div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body py-3">
+          <input type="hidden" id="noteStudentId">
+          <label for="noteStudentText" class="form-label small text-muted">Note (shown in front on the dashboard)</label>
+          <textarea class="form-control" id="noteStudentText" rows="3" placeholder="e.g. Admin brother / Paid half / Room shifted..."></textarea>
+        </div>
+        <div class="modal-footer border-0 pt-0 d-flex justify-content-between">
+          <button type="button" class="btn btn-outline-danger btn-sm" id="btnClearStudentNote">Clear</button>
+          <button type="button" class="btn btn-primary btn-sm px-4" id="btnSaveStudentNote">Save Note</button>
         </div>
       </div>
     </div>

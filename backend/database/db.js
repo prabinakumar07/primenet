@@ -37,7 +37,8 @@ const studentSchema = new mongoose.Schema({
   mac_address_2: { type: String, default: '', trim: true },
   mac_address_3: { type: String, default: '', trim: true },
   mac_address_4: { type: String, default: '', trim: true },
-  payment_status: { type: String, default: 'Unpaid', enum: ['Paid', 'Unpaid', 'Partially Paid'] },
+  payment_status: { type: String, default: 'Unpaid', enum: ['Paid', 'Unpaid', 'Admin Account'] },
+  admin_note: { type: String, default: '', trim: true },
   screenshot_url: { type: String, default: '' },
   pay_later_date: { type: Date, default: null },
   status: { type: String, default: 'Pending', enum: ['Pending', 'Accepted', 'Rejected'] },
@@ -51,7 +52,7 @@ const studentSchema = new mongoose.Schema({
       session: { type: String, trim: true },
       payment_method: { type: String, enum: ['C', 'O'], default: 'O' },
       screenshot_url: { type: String, default: '' },
-      payment_status: { type: String, enum: ['Paid', 'Unpaid', 'Partially Paid'], default: 'Unpaid' },
+      payment_status: { type: String, enum: ['Paid', 'Unpaid', 'Admin Account'], default: 'Unpaid' },
       status: { type: String, enum: ['Pending', 'Accepted', 'Rejected'], default: 'Pending' },
       submitted_at: { type: Date, default: Date.now },
       approved_at: { type: Date, default: null }
@@ -292,6 +293,15 @@ async function seedDefaultSettings() {
     );
     if (legacySessionResult.modifiedCount > 0) {
       console.log(`Tagged ${legacySessionResult.modifiedCount} existing students with previous session (Jun 2026 - Nov 2026).`);
+    }
+
+    // Safely migrate any legacy 'Partially Paid' records to 'Unpaid'
+    const partialMigrate = await Student.updateMany(
+      { payment_status: 'Partially Paid' },
+      { $set: { payment_status: 'Unpaid' } }
+    );
+    if (partialMigrate.modifiedCount > 0) {
+      console.log(`Migrated ${partialMigrate.modifiedCount} 'Partially Paid' records to 'Unpaid'.`);
     }
   } catch (err) {
     console.error('Error seeding default settings:', err.message);

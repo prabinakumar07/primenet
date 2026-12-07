@@ -63,12 +63,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnExportMac = document.getElementById('btnExportMac');
   const btnExportCsv = document.getElementById('btnExportCsv');
   const btnToggleSpeedtest = document.getElementById('btnToggleSpeedtest');
-  const optCopyCurrentSessionStudents = document.getElementById('optCopyCurrentSessionStudents');
-  const optCopyCurrentSessionCombined = document.getElementById('optCopyCurrentSessionCombined');
-  const optCopyStudents = document.getElementById('optCopyStudents');
-  const optCopyNecessary = document.getElementById('optCopyNecessary');
-  const optCopyGuest = document.getElementById('optCopyGuest');
-  const optCopyCombined = document.getElementById('optCopyCombined');
   const adminSessionSelector = document.getElementById('adminSessionSelector');
   const necessaryMacList = document.getElementById('necessaryMacList');
   const btnSaveNecessary = document.getElementById('btnSaveNecessary');
@@ -773,7 +767,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const btnRechargeNextStep = document.getElementById('btnRechargeNextStep');
-    if (data.already_in_current_session) {
+    if (data.is_admin_account) {
+      registerSuccessAlert.textContent = `Your account is an Admin Account (No Renewal Required). Your connection remains active automatically!`;
+      registerSuccessAlert.classList.remove('d-none');
+      if (btnRechargeNextStep) btnRechargeNextStep.disabled = true;
+    } else if (data.already_in_current_session) {
       registerAlert.textContent = `You have already submitted a request for ${data.active_session} (Current Status: ${s.status}).`;
       registerAlert.classList.remove('d-none');
       if (btnRechargeNextStep) btnRechargeNextStep.disabled = true;
@@ -1581,11 +1579,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const elTotal = document.getElementById('statCurrentSessionTotal');
       const elNew = document.getElementById('statCurrentSessionNew');
       const elRenewal = document.getElementById('statCurrentSessionRenewal');
+      const elPendingRenewals = document.getElementById('statCurrentSessionPendingRenewals');
       const elActiveMacs = document.getElementById('statCurrentSessionActiveMacs');
       const elPrevTotal = document.getElementById('statPrevSessionTotal');
       if (elTotal) elTotal.textContent = ss.currentSessionTotal || 0;
       if (elNew) elNew.textContent = ss.currentSessionNew || 0;
       if (elRenewal) elRenewal.textContent = ss.currentSessionRenewal || 0;
+      if (elPendingRenewals) elPendingRenewals.textContent = ss.currentSessionPendingRenewals || 0;
       if (elActiveMacs) elActiveMacs.textContent = ss.currentSessionActiveMacs || 0;
       if (elPrevTotal) elPrevTotal.textContent = ss.previousSessionTotal || 0;
     }
@@ -1595,12 +1595,13 @@ document.addEventListener('DOMContentLoaded', () => {
     recentActivityList.innerHTML = '';
     
     if (!recent || recent.length === 0) {
-      recentActivityList.innerHTML = '<div class="text-center text-muted py-3">No recent signups</div>';
+      recentActivityList.innerHTML = '<div class="text-center text-muted py-3">No recent signups or renewals in this session</div>';
       return;
     }
 
     recent.forEach(act => {
-      const timeStr = new Date(act.created_at).toLocaleDateString(undefined, {
+      const activityDate = act.last_recharged_at || act.created_at;
+      const timeStr = new Date(activityDate).toLocaleDateString(undefined, {
         month: 'short',
         day: 'numeric',
         hour: '2-digit',
@@ -1612,13 +1613,18 @@ document.addEventListener('DOMContentLoaded', () => {
       else if (act.status === 'Accepted') statusBadge = '<span class="badge text-bg-success">Accepted</span>';
       else if (act.status === 'Rejected') statusBadge = '<span class="badge text-bg-danger">Rejected</span>';
 
+      const isRenewal = act.customer_type === 'renewal' || (act.recharge_count && act.recharge_count >= 2);
+      const typeTag = isRenewal
+        ? '<span class="badge bg-success-subtle text-success ms-1" style="font-size:0.65rem;">🔄 Renewal</span>'
+        : '<span class="badge bg-primary-subtle text-primary ms-1" style="font-size:0.65rem;">🆕 New</span>';
+
       const item = document.createElement('div');
       item.className = 'list-group-item d-flex justify-content-between align-items-start py-3 px-0 border-bottom';
       item.innerHTML = `
         <div class="ms-2 me-auto">
-          <div class="fw-bold text-truncate" style="max-width: 180px;">${act.name}</div>
-          <span class="small text-muted">Room ${act.room_number} (${act.room_type})</span>
-          <div class="small text-muted" style="font-size: 0.75rem;">${timeStr}</div>
+          <div class="fw-bold d-flex align-items-center flex-wrap gap-1">${act.name} ${typeTag}</div>
+          <span class="small text-muted">${act.hostel_id === 'mahima' ? 'Mahima' : 'Kapilash'} • Room ${act.room_number} ${act.room_type ? `(${act.room_type})` : ''}</span>
+          <div class="small text-muted" style="font-size: 0.75rem;">${isRenewal ? 'Recharged' : 'Registered'}: ${timeStr} • <span class="text-info">${act.current_session || previousSessionName}</span></div>
         </div>
         ${statusBadge}
       `;
@@ -1652,6 +1658,7 @@ document.addEventListener('DOMContentLoaded', () => {
         student.name.toLowerCase().includes(searchVal) ||
         student.room_number.toLowerCase().includes(searchVal) ||
         student.mac_address.toLowerCase().includes(searchVal) ||
+        (student.admin_note && student.admin_note.toLowerCase().includes(searchVal)) ||
         (student.college_roll_no && student.college_roll_no.toLowerCase().includes(searchVal)) ||
         (student.hostel_id && student.hostel_id.toLowerCase().includes(searchVal)) ||
         (student.hostel_name && student.hostel_name.toLowerCase().includes(searchVal)) ||
@@ -1778,6 +1785,14 @@ document.addEventListener('DOMContentLoaded', () => {
         ? `<span class="badge-session-active" title="Active Session">${studentSess}</span>`
         : `<span class="badge-session-prev" title="Previous Session">${studentSess}</span>`;
 
+      const adminAccountBadge = student.payment_status === 'Admin Account'
+        ? `<span class="badge bg-info-subtle text-info border border-info-subtle" style="font-size:0.68rem;" title="Created by Admin — No renewal required">🛡️ Admin Account (No Renewal)</span>`
+        : '';
+
+      const adminNoteBlock = student.admin_note
+        ? `<div class="mt-1 px-2 py-1 rounded-2 small" style="background: rgba(245, 158, 11, 0.12); border-left: 3px solid #f59e0b; color: var(--text-color); font-size: 0.74rem;"><i data-lucide="sticky-note" class="me-1 text-warning" style="width:12px;height:12px;"></i>${student.admin_note}</div>`
+        : '';
+
       const row = document.createElement('tr');
       row.innerHTML = `
         <td>
@@ -1787,11 +1802,13 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="d-flex flex-wrap align-items-center gap-1.5 mb-1">
             <span class="fw-bold text-light-contrast">${student.name}</span>
             ${customerTypeBadge}
+            ${adminAccountBadge}
           </div>
           <div class="d-flex flex-wrap align-items-center gap-1.5">
             ${sessionBadge}
             <span class="text-muted small" style="font-size: 0.72rem;">${new Date(student.created_at).toLocaleDateString()}</span>
           </div>
+          ${adminNoteBlock}
           ${payLaterBadge}
         </td>
         <td>
@@ -1860,19 +1877,25 @@ document.addEventListener('DOMContentLoaded', () => {
             <button class="btn btn-sm btn-outline-primary action-edit" data-id="${student.id}" title="Edit Registration">
               <i data-lucide="edit" style="width: 15px; height: 15px;"></i>
             </button>
+            <button class="btn btn-sm btn-outline-warning action-note" data-id="${student.id}" title="${student.admin_note ? 'Edit Note' : 'Add Note'}">
+              <i data-lucide="sticky-note" style="width: 15px; height: 15px;"></i>
+            </button>
+            <button class="btn btn-sm btn-outline-secondary action-transfer-session" data-id="${student.id}" data-target="${isCurrentSess ? 'previous' : 'current'}" title="${isCurrentSess ? `Move to Previous (${previousSessionName})` : `Move to Current (${activeSessionName})`}">
+              <i data-lucide="${isCurrentSess ? 'arrow-left-right' : 'arrow-right-circle'}" style="width: 15px; height: 15px;"></i>
+            </button>
             <button class="btn btn-sm btn-outline-info action-message" data-id="${student.id}" title="Send Message / Payment Reminder">
               <i data-lucide="mail" style="width: 15px; height: 15px;"></i>
             </button>
             ${student.payment_status === 'Paid' ? `
-              <button class="btn btn-sm btn-success action-toggle-payment" data-id="${student.id}" title="Payment Status: Paid. Click to cycle to Unpaid.">
+              <button class="btn btn-sm btn-success action-toggle-payment" data-id="${student.id}" title="Payment: Paid. Click to switch to Admin Account.">
                 <i data-lucide="check-circle" style="width: 14px; height: 14px;"></i> Paid
               </button>
-            ` : student.payment_status === 'Partially Paid' ? `
-              <button class="btn btn-sm btn-info text-white action-toggle-payment" data-id="${student.id}" title="Payment Status: Partially Paid. Click to cycle to Paid.">
-                <i data-lucide="alert-triangle" style="width: 14px; height: 14px;"></i> Partial
+            ` : student.payment_status === 'Admin Account' ? `
+              <button class="btn btn-sm btn-info text-white action-toggle-payment" data-id="${student.id}" title="Admin Account (No Renewal). Click to switch to Unpaid.">
+                <i data-lucide="shield-check" style="width: 14px; height: 14px;"></i> Admin
               </button>
             ` : `
-              <button class="btn btn-sm btn-outline-warning action-toggle-payment" data-id="${student.id}" title="Payment Status: Unpaid. Click to cycle to Partially Paid.">
+              <button class="btn btn-sm btn-outline-warning action-toggle-payment" data-id="${student.id}" title="Payment: Unpaid. Click to switch to Paid.">
                 <i data-lucide="clock" style="width: 14px; height: 14px;"></i> Unpaid
               </button>
             `}
@@ -1914,12 +1937,20 @@ document.addEventListener('DOMContentLoaded', () => {
         const id = btn.dataset.id;
         const student = allStudents.find(s => String(s.id) === String(id));
         if (student) {
-          let nextStatus = 'Unpaid';
-          if (student.payment_status === 'Unpaid') nextStatus = 'Partially Paid';
-          else if (student.payment_status === 'Partially Paid') nextStatus = 'Paid';
+          let nextStatus = 'Paid';
+          if (student.payment_status === 'Paid') nextStatus = 'Admin Account';
+          else if (student.payment_status === 'Admin Account') nextStatus = 'Unpaid';
           togglePaymentStatus(id, nextStatus);
         }
       });
+    });
+
+    document.querySelectorAll('.action-note').forEach(btn => {
+      btn.addEventListener('click', () => openNoteModal(btn.dataset.id));
+    });
+
+    document.querySelectorAll('.action-transfer-session').forEach(btn => {
+      btn.addEventListener('click', () => transferStudentSession(btn.dataset.id, btn.dataset.target));
     });
 
     document.querySelectorAll('.action-message').forEach(btn => {
@@ -2275,143 +2306,212 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Copy Next Session Accepted Student MACs (scoped to active Hostel)
-  if (optCopyCurrentSessionStudents) {
-    optCopyCurrentSessionStudents.addEventListener('click', (e) => {
-      e.preventDefault();
-      const sessionAccepted = allStudents.filter(
-        s => s.status === 'Accepted' && (s.current_session || previousSessionName) === activeSessionName
-      );
-      const macs = extractMacsFromStudents(sessionAccepted);
-      if (macs.length === 0) {
-        showToast(`No accepted MACs found for ${activeSessionName} in ${currentHostelFilter}.`, 'error');
-        return;
+  // Quick Pending Renewals filter button
+  const btnQuickPendingRenewals = document.getElementById('btnQuickPendingRenewals');
+  if (btnQuickPendingRenewals) {
+    btnQuickPendingRenewals.addEventListener('click', () => {
+      if (adminSessionSelector) {
+        adminSessionSelector.value = 'current';
+        currentSessionFilter = 'current';
       }
-      copyMacTextWithToast(
-        macs.join('\n'),
-        `Copied ${macs.length} MACs for ${activeSessionName} (${currentHostelFilter === 'all' ? 'All Hostels' : currentHostelFilter})!`
-      );
+      if (filterCustomerType) filterCustomerType.value = 'renewal';
+      if (filterStatus) filterStatus.value = 'Pending';
+      loadDashboardData();
+      showToast('Showing Pending Renewals for acceptance.');
     });
   }
 
-  // Copy Next Session All Combined MACs (Session Students + Necessary + Guest)
-  if (optCopyCurrentSessionCombined) {
-    optCopyCurrentSessionCombined.addEventListener('click', (e) => {
-      e.preventDefault();
-      const sessionAccepted = allStudents.filter(
-        s => s.status === 'Accepted' && (s.current_session || previousSessionName) === activeSessionName
-      );
-      const studentMacs = extractMacsFromStudents(sessionAccepted);
-      const necessary = necessaryMacList.value.trim();
-      const guest = guestMacList.value.trim();
+  // Transfer student between Previous and Current Session
+  async function transferStudentSession(id, target) {
+    toggleSpinner(true);
+    try {
+      const response = await fetch(`${API_BASE}/students/${id}/session`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ target_session: target })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Failed to transfer student session.');
+      showToast(data.message);
+      loadDashboardData();
+    } catch (err) {
+      showToast(err.message, 'error');
+      toggleSpinner(false);
+    }
+  }
 
-      const parts = [];
-      if (studentMacs.length > 0) parts.push(studentMacs.join('\n'));
-      if (necessary) parts.push(necessary);
-      if (guest) parts.push(guest);
+  // Student Admin Note Modal
+  const noteModalEl = document.getElementById('noteModal');
+  const noteModal = noteModalEl ? bootstrap.Modal.getOrCreateInstance(noteModalEl) : null;
 
-      if (parts.length === 0) {
-        showToast(`No MAC addresses found for ${activeSessionName}.`, 'error');
-        return;
-      }
-      copyMacTextWithToast(
-        parts.join('\n'),
-        `Copied ${activeSessionName} Students (${studentMacs.length}) + Necessary + Guest MACs!`
-      );
+  function openNoteModal(id) {
+    const student = allStudents.find(s => String(s.id) === String(id));
+    if (!student || !noteModal) return;
+    document.getElementById('noteStudentId').value = student.id;
+    document.getElementById('noteStudentNameLabel').textContent = `${student.name} • Room ${student.room_number}`;
+    document.getElementById('noteStudentText').value = student.admin_note || '';
+    noteModal.show();
+  }
+
+  async function saveStudentNote(noteValue) {
+    const id = document.getElementById('noteStudentId').value;
+    if (!id) return;
+    toggleSpinner(true);
+    try {
+      const response = await fetch(`${API_BASE}/students/${id}/note`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ admin_note: noteValue })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Failed to save note.');
+      if (noteModal) noteModal.hide();
+      showToast(data.message);
+      loadDashboardData();
+    } catch (err) {
+      showToast(err.message, 'error');
+      toggleSpinner(false);
+    }
+  }
+
+  const btnSaveStudentNote = document.getElementById('btnSaveStudentNote');
+  const btnClearStudentNote = document.getElementById('btnClearStudentNote');
+  if (btnSaveStudentNote) {
+    btnSaveStudentNote.addEventListener('click', () => {
+      saveStudentNote(document.getElementById('noteStudentText').value.trim());
+    });
+  }
+  if (btnClearStudentNote) {
+    btnClearStudentNote.addEventListener('click', () => {
+      saveStudentNote('');
     });
   }
 
-  // Copy accepted student MACs (All-time within hostel scope)
-  optCopyStudents.addEventListener('click', (e) => {
-    e.preventDefault();
-    const acceptedStudents = allStudents.filter(s => s.status === 'Accepted');
-    const macs = extractMacsFromStudents(acceptedStudents);
+  // Organized Copy MAC Addresses Modal
+  const copyMacModalEl = document.getElementById('copyMacModal');
+  const copyMacModal = copyMacModalEl ? bootstrap.Modal.getOrCreateInstance(copyMacModalEl) : null;
+  const copyMacHostelSelect = document.getElementById('copyMacHostelSelect');
+  const copyMacSessionSelect = document.getElementById('copyMacSessionSelect');
+  const copyMacTypeSelect = document.getElementById('copyMacTypeSelect');
+  const copyMacPreviewCount = document.getElementById('copyMacPreviewCount');
+  const btnConfirmCopyMacs = document.getElementById('btnConfirmCopyMacs');
+  let copyMacCachedText = '';
 
-    if (macs.length === 0) {
-      showToast('No accepted student MAC addresses to copy.', 'error');
-      return;
+  async function computeCopyMacs() {
+    if (!copyMacHostelSelect || !copyMacSessionSelect || !copyMacTypeSelect) return;
+    const hostelChoice = copyMacHostelSelect.value;
+    const sessionChoice = copyMacSessionSelect.value;
+    const typeChoice = copyMacTypeSelect.value;
+
+    let sessionQuery = 'all';
+    if (sessionChoice === 'current') sessionQuery = activeSessionName;
+    else if (sessionChoice === 'previous') sessionQuery = previousSessionName;
+
+    let studentMacsText = '';
+    let studentMacCount = 0;
+
+    if (typeChoice === 'students' || typeChoice === 'combined') {
+      try {
+        const params = new URLSearchParams();
+        if (hostelChoice && hostelChoice !== 'all') params.set('hostel', hostelChoice);
+        if (sessionQuery && sessionQuery !== 'all') params.set('session', sessionQuery);
+        const queryStr = params.toString() ? `?${params.toString()}` : '';
+
+        const res = await fetch(`${API_BASE}/students/export-mac${queryStr}`, {
+          headers: getAuthHeaders()
+        });
+        if (res.ok) {
+          studentMacsText = (await res.text()).trim();
+          studentMacCount = studentMacsText ? studentMacsText.split(/\r?\n/).filter(Boolean).length : 0;
+        }
+      } catch (e) {
+        console.error('Failed to compute student MACs:', e);
+      }
     }
 
-    copyMacTextWithToast(macs.join('\n'), 'Accepted student MAC addresses copied to clipboard!');
-  });
+    const necessary = necessaryMacList ? necessaryMacList.value.trim() : '';
+    const guest = guestMacList ? guestMacList.value.trim() : '';
 
-  // Copy Necessary MACs
-  optCopyNecessary.addEventListener('click', (e) => {
-    e.preventDefault();
-    const text = necessaryMacList.value.trim();
-    if (!text) {
-      showToast('No Necessary MAC addresses to copy.', 'error');
-      return;
+    const parts = [];
+    let totalCount = 0;
+
+    if (typeChoice === 'students') {
+      if (studentMacsText) parts.push(studentMacsText);
+      totalCount = studentMacCount;
+    } else if (typeChoice === 'necessary') {
+      if (necessary) {
+        parts.push(necessary);
+        totalCount = necessary.split(/\r?\n/).filter(Boolean).length;
+      }
+    } else if (typeChoice === 'guest') {
+      if (guest) {
+        parts.push(guest);
+        totalCount = guest.split(/\r?\n/).filter(Boolean).length;
+      }
+    } else if (typeChoice === 'combined') {
+      if (studentMacsText) {
+        parts.push(studentMacsText);
+        totalCount += studentMacCount;
+      }
+      if (necessary) {
+        parts.push(necessary);
+        totalCount += necessary.split(/\r?\n/).filter(Boolean).length;
+      }
+      if (guest) {
+        parts.push(guest);
+        totalCount += guest.split(/\r?\n/).filter(Boolean).length;
+      }
     }
-    navigator.clipboard.writeText(text)
-      .then(() => {
-        showToast('Necessary MAC addresses copied to clipboard!');
-      })
-      .catch(err => {
-        console.error('Failed to copy Necessary MACs:', err);
-        showToast('Failed to copy Necessary MAC addresses.', 'error');
-      });
-  });
 
-  // Copy Guest MACs
-  optCopyGuest.addEventListener('click', (e) => {
-    e.preventDefault();
-    const text = guestMacList.value.trim();
-    if (!text) {
-      showToast('No Guest MAC addresses to copy.', 'error');
-      return;
+    copyMacCachedText = parts.join('\n');
+    if (copyMacPreviewCount) {
+      copyMacPreviewCount.textContent = `${totalCount} MAC${totalCount === 1 ? '' : 's'}`;
     }
-    navigator.clipboard.writeText(text)
-      .then(() => {
-        showToast('Guest MAC addresses copied to clipboard!');
-      })
-      .catch(err => {
-        console.error('Failed to copy Guest MACs:', err);
-        showToast('Failed to copy Guest MAC addresses.', 'error');
-      });
-  });
+  }
 
-  // Copy All Combined MACs
-  optCopyCombined.addEventListener('click', (e) => {
-    e.preventDefault();
-    const acceptedStudents = allStudents.filter(s => s.status === 'Accepted');
-    const studentMacs = [];
-    acceptedStudents.forEach(s => {
-      if (s.mac_address) studentMacs.push(s.mac_address);
-      if (s.mac_address_2) studentMacs.push(s.mac_address_2);
-      if (s.mac_address_3) studentMacs.push(s.mac_address_3);
-      if (s.mac_address_4) studentMacs.push(s.mac_address_4);
+  if (copyMacModalEl) {
+    copyMacModalEl.addEventListener('show.bs.modal', () => {
+      if (copyMacHostelSelect) {
+        if (adminHostelAccess !== 'all') {
+          copyMacHostelSelect.value = adminHostelAccess;
+          copyMacHostelSelect.disabled = true;
+        } else {
+          copyMacHostelSelect.disabled = false;
+          copyMacHostelSelect.value = currentHostelFilter || 'all';
+        }
+      }
+      if (copyMacSessionSelect) {
+        // Default to Next Session as requested
+        copyMacSessionSelect.value = 'current';
+        const optCur = copyMacSessionSelect.querySelector('option[value="current"]');
+        const optPrev = copyMacSessionSelect.querySelector('option[value="previous"]');
+        if (optCur) optCur.textContent = `🚀 Next Session (${activeSessionName})`;
+        if (optPrev) optPrev.textContent = `📦 Previous Session (${previousSessionName})`;
+      }
+      if (copyMacTypeSelect) copyMacTypeSelect.value = 'students';
+      computeCopyMacs();
     });
+  }
 
-    const necessary = necessaryMacList.value.trim();
-    const guest = guestMacList.value.trim();
-
-    let parts = [];
-    if (studentMacs.length > 0) {
-      parts.push(studentMacs.join('\n'));
-    }
-    if (necessary) {
-      parts.push(necessary);
-    }
-    if (guest) {
-      parts.push(guest);
-    }
-
-    if (parts.length === 0) {
-      showToast('No MAC addresses found to copy.', 'error');
-      return;
-    }
-
-    const combinedText = parts.join('\n');
-    navigator.clipboard.writeText(combinedText)
-      .then(() => {
-        showToast('All MAC addresses (Students, Necessary & Guest) copied to clipboard!');
-      })
-      .catch(err => {
-        console.error('Failed to copy combined MACs:', err);
-        showToast('Failed to copy combined MAC addresses.', 'error');
-      });
+  [copyMacHostelSelect, copyMacSessionSelect, copyMacTypeSelect].forEach(el => {
+    if (el) el.addEventListener('change', computeCopyMacs);
   });
+
+  if (btnConfirmCopyMacs) {
+    btnConfirmCopyMacs.addEventListener('click', () => {
+      if (!copyMacCachedText) {
+        showToast('No MAC addresses found for the selected options.', 'error');
+        return;
+      }
+      const hostelLbl = copyMacHostelSelect ? copyMacHostelSelect.options[copyMacHostelSelect.selectedIndex].text : '';
+      const sessionLbl = copyMacSessionSelect ? copyMacSessionSelect.value : 'current';
+      copyMacTextWithToast(
+        copyMacCachedText,
+        `Copied ${copyMacPreviewCount ? copyMacPreviewCount.textContent : ''} (${hostelLbl} • ${sessionLbl === 'current' ? activeSessionName : sessionLbl === 'previous' ? previousSessionName : 'All Sessions'})!`
+      );
+      if (copyMacModal) copyMacModal.hide();
+    });
+  }
 
   // Save Necessary MACs
   btnSaveNecessary.addEventListener('click', async () => {

@@ -149,6 +149,7 @@ const mapStudentDoc = (doc) => {
     mac_address_3: doc.mac_address_3 || '',
     mac_address_4: doc.mac_address_4 || '',
     payment_status: doc.payment_status || 'Unpaid',
+    admin_note: doc.admin_note || '',
     pay_later_date: doc.pay_later_date || null,
     screenshot_url: screenshot,
     status: doc.status,
@@ -422,15 +423,18 @@ exports.lookupStudent = async (req, res) => {
 
     const sessionCfg = await getActiveSessionConfig();
     const mapped = mapStudentDoc(student);
+    const isAdminAccount = mapped.payment_status === 'Admin Account';
     const alreadyInCurrentSession =
-      mapped.current_session === sessionCfg.current_session &&
-      (mapped.status === 'Pending' || mapped.status === 'Accepted');
+      isAdminAccount ||
+      (mapped.current_session === sessionCfg.current_session &&
+      (mapped.status === 'Pending' || mapped.status === 'Accepted'));
 
     return res.status(200).json({
       exists: true,
       student: mapped,
       active_session: sessionCfg.current_session,
       previous_session: sessionCfg.previous_session,
+      is_admin_account: isAdminAccount,
       already_in_current_session: alreadyInCurrentSession
     });
   } catch (err) {
@@ -680,8 +684,8 @@ exports.updatePaymentStatus = async (req, res) => {
   const { id } = req.params;
   const { payment_status } = req.body;
 
-  if (!payment_status || !['Paid', 'Unpaid', 'Partially Paid'].includes(payment_status)) {
-    return res.status(400).json({ message: 'Invalid payment status. Must be Paid, Unpaid, or Partially Paid.' });
+  if (!payment_status || !['Paid', 'Unpaid', 'Admin Account'].includes(payment_status)) {
+    return res.status(400).json({ message: 'Invalid payment status. Must be Paid, Unpaid, or Admin Account.' });
   }
 
   try {
@@ -703,6 +707,76 @@ exports.updatePaymentStatus = async (req, res) => {
   } catch (err) {
     console.error('Error updating payment status:', err.message);
     return res.status(500).json({ message: 'Failed to update student payment status.' });
+  }
+};
+
+// 3c. Transfer Student Session (Previous <-> Current)
+exports.transferStudentSession = async (req, res) => {
+  const { id } = req.params;
+  const { target_session } = req.body;
+
+  try {
+    const student = await Student.findById(id);
+    if (!student) {
+      return res.status(404).json({ message: 'Student registration not found.' });
+    }
+
+    if (!canAccessStudent(req, student)) {
+      return res.status(403).json({
+        message: 'Forbidden: You do not have permission to manage students in this hostel.'
+      });
+    }
+
+    const sessionCfg = await getActiveSessionConfig();
+    let newSession = sessionCfg.current_session;
+    if (target_session === 'previous' || target_session === sessionCfg.previous_session) {
+      newSession = sessionCfg.previous_session;
+    } else if (target_session === 'current' || target_session === sessionCfg.current_session) {
+      newSession = sessionCfg.current_session;
+    } else if (target_session && typeof target_session === 'string') {
+      newSession = sanitizeInput(target_session);
+    }
+
+    student.current_session = newSession;
+    await student.save();
+
+    return res.status(200).json({
+      message: `${student.name} transferred to ${newSession}.`,
+      current_session: newSession
+    });
+  } catch (err) {
+    console.error('Error transferring student session:', err.message);
+    return res.status(500).json({ message: 'Failed to transfer student session.' });
+  }
+};
+
+// 3d. Update Admin Note on Student
+exports.updateStudentNote = async (req, res) => {
+  const { id } = req.params;
+  const { admin_note } = req.body;
+
+  try {
+    const student = await Student.findById(id);
+    if (!student) {
+      return res.status(404).json({ message: 'Student registration not found.' });
+    }
+
+    if (!canAccessStudent(req, student)) {
+      return res.status(403).json({
+        message: 'Forbidden: You do not have permission to manage students in this hostel.'
+      });
+    }
+
+    student.admin_note = sanitizeInput(admin_note || '');
+    await student.save();
+
+    return res.status(200).json({
+      message: student.admin_note ? 'Student note saved.' : 'Student note cleared.',
+      admin_note: student.admin_note
+    });
+  } catch (err) {
+    console.error('Error updating student note:', err.message);
+    return res.status(500).json({ message: 'Failed to save student note.' });
   }
 };
 
@@ -779,8 +853,8 @@ exports.editStudent = async (req, res) => {
     }
   }
 
-  if (!['Paid', 'Unpaid', 'Partially Paid'].includes(cleanPaymentStatus)) {
-    return res.status(400).json({ message: 'Invalid payment status. Must be Paid, Unpaid, or Partially Paid.' });
+  if (!['Paid', 'Unpaid', 'Admin Account'].includes(cleanPaymentStatus)) {
+    return res.status(400).json({ message: 'Invalid payment status. Must be Paid, Unpaid, or Admin Account.' });
   }
 
   if (!['Pending', 'Accepted', 'Rejected'].includes(cleanStatus)) {
@@ -1011,17 +1085,25 @@ exports.getStats = async (req, res) => {
     const roomAFilter = { ...filter, room_type: 'A' };
     const roomBFilter = { ...filter, room_type: 'B' };
 
-    const [total, pending, accepted, rejected, roomTypeA, roomTypeB, recent, scopedStudents, allHostelStudents] = await Promise.all([
+    const [total, pending, accepted, rejected, roomTypeA, roomTypeB, recentCandidates, scopedStudents, allHostelStudents] = await Promise.all([
       Student.countDocuments(filter),
       Student.countDocuments(pendingFilter),
       Student.countDocuments(acceptedFilter),
       Student.countDocuments(rejectedFilter),
       Student.countDocuments(roomAFilter),
       Student.countDocuments(roomBFilter),
-      Student.find(filter).sort({ _id: -1 }).limit(5),
-      Student.find(filter, 'mac_address mac_address_2 mac_address_3 mac_address_4 status current_session customer_type'),
-      Student.find(baseFilter, 'mac_address mac_address_2 mac_address_3 mac_address_4 status current_session customer_type')
+      Student.find(filter),
+      Student.find(filter, 'mac_address mac_address_2 mac_address_3 mac_address_4 status current_session customer_type payment_status'),
+      Student.find(baseFilter, 'mac_address mac_address_2 mac_address_3 mac_address_4 status current_session customer_type payment_status')
     ]);
+
+    const recent = recentCandidates
+      .sort((a, b) => {
+        const timeA = Math.max(a.last_recharged_at ? new Date(a.last_recharged_at).getTime() : 0, a.created_at ? new Date(a.created_at).getTime() : 0);
+        const timeB = Math.max(b.last_recharged_at ? new Date(b.last_recharged_at).getTime() : 0, b.created_at ? new Date(b.created_at).getTime() : 0);
+        return timeB - timeA;
+      })
+      .slice(0, 8);
 
     let totalMacs = 0;
     let activeMacs = 0;
@@ -1041,6 +1123,7 @@ exports.getStats = async (req, res) => {
     let currentSessionTotal = 0;
     let currentSessionAccepted = 0;
     let currentSessionPending = 0;
+    let currentSessionPendingRenewals = 0;
     let currentSessionNew = 0;
     let currentSessionRenewal = 0;
     let currentSessionActiveMacs = 0;
@@ -1057,6 +1140,9 @@ exports.getStats = async (req, res) => {
           currentSessionActiveMacs += macCount;
         } else if (s.status === 'Pending') {
           currentSessionPending++;
+          if (s.customer_type === 'renewal') {
+            currentSessionPendingRenewals++;
+          }
         }
         if (s.customer_type === 'renewal') {
           currentSessionRenewal++;
@@ -1068,6 +1154,10 @@ exports.getStats = async (req, res) => {
         if (s.status === 'Accepted') {
           previousSessionAccepted++;
         }
+      }
+      // Admin Accounts never require renewal, so include their accepted MACs in active count if not already counted
+      if (sess !== activeSession && s.payment_status === 'Admin Account' && s.status === 'Accepted') {
+        currentSessionActiveMacs += macCount;
       }
     });
 
@@ -1090,6 +1180,7 @@ exports.getStats = async (req, res) => {
         currentSessionTotal,
         currentSessionAccepted,
         currentSessionPending,
+        currentSessionPendingRenewals,
         currentSessionNew,
         currentSessionRenewal,
         currentSessionActiveMacs,
@@ -1114,7 +1205,10 @@ exports.exportAcceptedMac = async (req, res) => {
       filter.hostel_id = scope;
     }
     if (requestedSession && requestedSession !== 'all') {
-      filter.current_session = requestedSession;
+      filter.$or = [
+        { current_session: requestedSession },
+        { payment_status: 'Admin Account' }
+      ];
     }
 
     const students = await Student.find(filter, 'mac_address mac_address_2 mac_address_3 mac_address_4');
@@ -1147,7 +1241,10 @@ exports.exportCSV = async (req, res) => {
     const requestedSession = (req.query.session || 'all').trim();
     const filter = scope !== 'all' ? { hostel_id: scope } : {};
     if (requestedSession && requestedSession !== 'all') {
-      filter.current_session = requestedSession;
+      filter.$or = [
+        { current_session: requestedSession },
+        { payment_status: 'Admin Account' }
+      ];
     }
     const students = await Student.find(filter);
     const mapped = students.map(mapStudentDoc);
