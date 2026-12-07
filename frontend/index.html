@@ -1479,13 +1479,16 @@
                 </div>
               </div>
 
-              <div class="d-flex justify-content-center gap-2 mb-3">
-                <a id="pgDownloadQrBtn" href="assets/qr_180.jpg" download="PrimeNet_QR_180.jpg" class="btn btn-outline-primary btn-sm px-3">
+              <div class="d-flex justify-content-center gap-2 mb-2">
+                <a id="pgDownloadQrBtn" href="assets/qr_180.jpg" download="PrimeNet_QR_180.jpg" class="btn btn-primary btn-sm px-3">
                   <i data-lucide="download" class="me-1" style="width:14px;height:14px;"></i> Download QR
                 </a>
-                <a id="pgUpiIntentBtn" href="upi://pay?pa=8260452263@okbizaxis&pn=PRIMENET&am=180&cu=INR" class="btn btn-primary btn-sm px-3">
-                  <i data-lucide="smartphone" class="me-1" style="width:14px;height:14px;"></i> Open UPI App
-                </a>
+                <button type="button" id="pgCopyUpiBtn" class="btn btn-outline-primary btn-sm px-3">
+                  <i data-lucide="copy" class="me-1" style="width:14px;height:14px;"></i> Copy UPI ID
+                </button>
+              </div>
+              <div class="text-center small text-muted mb-3" style="font-size: 0.74rem;">
+                Paying on the same phone? Tap <strong>Download QR</strong> → Open GPay / PhonePe → <strong>Scan from Gallery</strong>.
               </div>
             </div>
 

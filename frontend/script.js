@@ -896,13 +896,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const amountText = `₹${pgSelectedPlan}`;
     const qrSrc = pgSelectedPlan === '350' ? 'assets/qr_350.jpg' : 'assets/qr_180.jpg';
-    const upiUrl = `upi://pay?pa=8260452263@okbizaxis&pn=PRIMENET&am=${pgSelectedPlan}&cu=INR`;
 
     const pgAmountDisplay = document.getElementById('pgAmountDisplay');
     const pgQrAmountBadge = document.getElementById('pgQrAmountBadge');
     const pgQrImage = document.getElementById('pgQrImage');
     const pgDownloadQrBtn = document.getElementById('pgDownloadQrBtn');
-    const pgUpiIntentBtn = document.getElementById('pgUpiIntentBtn');
     const pgCashAmount = document.getElementById('pgCashAmount');
     const pgOnlineSection = document.getElementById('pgOnlineSection');
     const pgCashSection = document.getElementById('pgCashSection');
@@ -914,7 +912,6 @@ document.addEventListener('DOMContentLoaded', () => {
       pgDownloadQrBtn.href = qrSrc;
       pgDownloadQrBtn.download = `PrimeNet_QR_${pgSelectedPlan}.jpg`;
     }
-    if (pgUpiIntentBtn) pgUpiIntentBtn.href = upiUrl;
     if (pgCashAmount) pgCashAmount.textContent = amountText;
 
     if (isGamingUnavailable) {
@@ -1019,6 +1016,15 @@ document.addEventListener('DOMContentLoaded', () => {
   if (pgPlan180) pgPlan180.addEventListener('click', () => updatePgPlanUI('180'));
   if (pgPlan350) pgPlan350.addEventListener('click', () => updatePgPlanUI('350'));
   if (pgPaymentMethod) pgPaymentMethod.addEventListener('change', updatePgPaymentMethodUI);
+
+  const pgCopyUpiBtn = document.getElementById('pgCopyUpiBtn');
+  if (pgCopyUpiBtn) {
+    pgCopyUpiBtn.addEventListener('click', () => {
+      navigator.clipboard.writeText('8260452263@okbizaxis')
+        .then(() => showToast('UPI ID (8260452263@okbizaxis) copied!'))
+        .catch(() => showToast('Failed to copy UPI ID.', 'error'));
+    });
+  }
 
   if (pgScreenshot) {
     pgScreenshot.addEventListener('change', () => {
